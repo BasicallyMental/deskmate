@@ -7,6 +7,23 @@ targets = ["x86_64-pc-windows-msvc", "aarch64-pc-windows-msvc"]
 [advisories]
 version = 2
 yanked = "deny"
+# zip 8.6 comes only through the Velopack SDK (velopack =1.2.161 requires
+# zip ^8.6). These advisories are about extracting archives (`extract`,
+# `ZipStreamReader`), AES entries and the legacy Shrink/Reduce/Implode
+# decoders. Velopack's SDK only lists entries and reads its manifest with
+# `by_index`, and builds zip with just the `deflate` feature (no AES, no
+# legacy decoders); installing is done by Velopack's own Update.exe, not this
+# code. Remove these once a stable Velopack release moves to a fixed zip.
+ignore = [
+    { id = "RUSTSEC-2026-0367", reason = "zip extraction only; Velopack SDK doesn't extract" },
+    { id = "RUSTSEC-2026-0368", reason = "zip extraction only; Velopack SDK doesn't extract" },
+    { id = "RUSTSEC-2026-0369", reason = "zip extraction only; Velopack SDK doesn't extract" },
+    { id = "RUSTSEC-2026-0429", reason = "zip extraction only; Velopack SDK doesn't extract" },
+    { id = "RUSTSEC-2026-0545", reason = "AES not enabled in this build of zip" },
+    { id = "RUSTSEC-2026-0546", reason = "zip extraction only; Velopack SDK doesn't extract" },
+    { id = "RUSTSEC-2026-0547", reason = "legacy decoders not enabled in this build of zip" },
+    { id = "RUSTSEC-2026-0548", reason = "ZipStreamReader not used by the Velopack SDK" },
+]
 
 [licenses]
 version = 2
@@ -19,6 +36,10 @@ allow = [
     "BSD-3-Clause",
     "BSL-1.0",
     "CC0-1.0",
+    # The update checker's TLS stack (rustls, aws-lc, webpki): all permissive.
+    "ISC",
+    "MIT-0",
+    "CDLA-Permissive-2.0",
     "Unicode-3.0",
     "Zlib",
     # SQLite's public-domain dedication, and libtomcrypt (shipped inside

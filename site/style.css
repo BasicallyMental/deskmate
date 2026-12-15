@@ -1,0 +1,123 @@
+/* Deskmate's website. Quiet, Windows 11-like, light and dark. */
+
+:root {
+  --bg: #f3f3f3;
+  --panel: #f9f9f9;
+  --card: #ffffff;
+  --stroke: #0000000f;
+  --stroke-strong: #00000024;
+  --text: #1a1a1a;
+  --text-2: #000000a0;
+  --accent: #005fb8;
+  --on-accent: #ffffff;
+  --radius: 8px;
+  color-scheme: light dark;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root {
+    --bg: #202020;
+    --panel: #272727;
+    --card: #2d2d2d;
+    --stroke: #ffffff12;
+    --stroke-strong: #ffffff1f;
+    --text: #ffffff;
+    --text-2: #ffffffa8;
+    --accent: #60cdff;
+    --on-accent: #000000;
+  }
+}
+
+* { box-sizing: border-box; }
+
+body {
+  margin: 0;
+  background: var(--bg);
+  color: var(--text);
+  font: 15px/1.6 "Segoe UI Variable Text", "Segoe UI", system-ui, -apple-system, sans-serif;
+}
+
+a { color: var(--accent); }
+
+.wrap { max-width: 960px; margin: 0 auto; padding: 0 24px; }
+
+header.top {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 18px 0;
+}
+header.top img { width: 32px; height: 32px; }
+header.top .name { font-weight: 600; font-size: 17px; color: var(--text); text-decoration: none; }
+header.top nav { margin-left: auto; display: flex; gap: 20px; }
+header.top nav a { color: var(--text-2); text-decoration: none; font-size: 14px; }
+header.top nav a:hover, header.top nav a[aria-current] { color: var(--text); }
+
+.hero { padding: 56px 0 40px; text-align: center; }
+.hero img { width: 96px; height: 96px; }
+.hero h1 {
+  font-family: "Segoe UI Variable Display", "Segoe UI", system-ui, sans-serif;
+  font-size: clamp(32px, 5vw, 46px);
+  line-height: 1.15;
+  margin: 18px 0 12px;
+  font-weight: 600;
+}
+.hero p { color: var(--text-2); font-size: 18px; max-width: 620px; margin: 0 auto; }
+
+.buttons { display: flex; flex-wrap: wrap; justify-content: center; gap: 10px; margin-top: 28px; }
+.button {
+  display: inline-flex;
+  align-items: center;
+  height: 38px;
+  padding: 0 18px;
+  border-radius: 6px;
+  border: 1px solid var(--stroke-strong);
+  background: var(--card);
+  color: var(--text);
+  text-decoration: none;
+  font-weight: 500;
+}
+.button.primary { background: var(--accent); border-color: var(--accent); color: var(--on-accent); }
+.button:hover { filter: brightness(1.06); }
+
+.hero .note { color: var(--text-2); font-size: 13.5px; margin-top: 12px; }
+
+.panel {
+  background: var(--panel);
+  border: 1px solid var(--stroke);
+  border-radius: 10px;
+  padding: 28px;
+  margin: 24px 0;
+}
+
+.features { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 12px; }
+.card {
+  background: var(--card);
+  border: 1px solid var(--stroke);
+  border-radius: var(--radius);
+  padding: 20px;
+}
+.card svg { width: 28px; height: 28px; stroke: var(--accent); fill: none; stroke-width: 1.5; stroke-linecap: round; }
+.card h3 { margin: 10px 0 6px; font-size: 17px; }
+.card p, .card li { color: var(--text-2); margin: 0; }
+.card ul { padding-left: 18px; margin: 8px 0 0; }
+
+h2 { font-size: 22px; margin: 0 0 14px; font-weight: 600; }
+
+kbd {
+  font: 12.5px "Cascadia Mono", Consolas, monospace;
+  border: 1px solid var(--stroke-strong);
+  border-bottom-width: 2px;
+  border-radius: 4px;
+  padding: 1px 5px;
+  background: var(--card);
+  white-space: nowrap;
+}
+
+.prose { max-width: 720px; }
+.prose h1 { font-size: 32px; margin: 32px 0 8px; }
+.prose h2 { margin-top: 32px; }
+.prose li { margin: 4px 0; }
+
+footer { color: var(--text-2); font-size: 13px; padding: 32px 0 48px; text-align: center; }
+footer a { color: var(--text-2); }

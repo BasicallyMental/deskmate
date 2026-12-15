@@ -7,8 +7,9 @@ import { Body, Card, Chip, DmButton, HotkeyField, Icon, NavItem, PageHeader, Sec
 import { ClipboardPopup, ClipRow, Toast } from "popup.slint";
 import { LayoutsPage, LayoutRow, LayoutWindowRow, LayoutBox } from "layouts.slint";
 import { StartupPage, StartupRow, StartupChangeRow, StartupRunningRow } from "startup.slint";
+import { WelcomeWindow, CrashWindow } from "welcome.slint";
 
-export { Theme, ClipboardPopup, ClipRow, Toast, LayoutRow, LayoutWindowRow, LayoutBox, StartupRow, StartupChangeRow, StartupRunningRow }
+export { Theme, WelcomeWindow, CrashWindow, ClipboardPopup, ClipRow, Toast, LayoutRow, LayoutWindowRow, LayoutBox, StartupRow, StartupChangeRow, StartupRunningRow }
 
 // ---------------------------------------------------------------- tray icon
 
@@ -30,6 +31,9 @@ export component Tray inherits SystemTrayIcon {
     callback pause-clipboard();
     in property <[string]> layout-names;
     callback restore-layout(string);
+    // "0.2.0" once an update has been downloaded.
+    in property <string> update-ready;
+    callback restart-to-update();
 
     Menu {
         MenuItem {
@@ -55,6 +59,10 @@ export component Tray inherits SystemTrayIcon {
             }
         }
         MenuSeparator {}
+        if root.update-ready != "": MenuItem {
+            title: "Restart to update to " + root.update-ready;
+            activated => { root.restart-to-update(); }
+        }
         MenuItem {
             title: "Open Deskmate";
             activated => { root.open-settings(); }
@@ -150,6 +158,12 @@ export component SettingsWindow inherits Window {
     in property <string> data-folder;
     in property <string> storage-info;
     in property <string> memory-info;
+    in property <string> update-status;
+    in property <bool> update-busy;
+    in property <string> update-ready;
+    in-out property <bool> check-updates: true;
+    in-out property <bool> crash-reports: true;
+    in property <string> crash-info;
 
     // Appearance: 0 follow Windows, 1 light, 2 dark.
     in-out property <int> appearance: 0;
@@ -196,6 +210,13 @@ export component SettingsWindow inherits Window {
     callback open-data-folder();
     callback open-logs();
     callback open-repository();
+    callback check-updates-now();
+    callback check-updates-changed(bool);
+    callback restart-to-update();
+    callback crash-reports-changed(bool);
+    callback open-crashes();
+    callback open-privacy();
+    callback show-welcome();
 
     HorizontalLayout {
         padding-right: 8px;
@@ -744,6 +765,80 @@ export component SettingsWindow inherits Window {
                                     text: "Source code";
                                     clicked => { root.open-repository(); }
                                 }
+                            }
+                            Card {
+                                icon: Icons.update;
+                                title: root.update-ready != "" ? "Deskmate " + root.update-ready + " is ready" : "Updates";
+                                description: root.update-status;
+                                HorizontalLayout {
+                                    spacing: 8px;
+                                    if root.update-ready != "": DmButton {
+                                        primary: true;
+                                        text: "Restart now";
+                                        clicked => { root.restart-to-update(); }
+                                    }
+                                    if root.update-ready == "": DmButton {
+                                        text: root.update-busy ? "Checking…" : "Check now";
+                                        clicked => {
+                                            if (!root.update-busy) {
+                                                root.check-updates-now();
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                            Card {
+                                icon: Icons.general;
+                                title: "Check for updates automatically";
+                                description: "Once a day, from GitHub. Updates download in the background and install the next time Deskmate starts.";
+                                Toggle {
+                                    label: "Check for updates automatically";
+                                    checked <=> root.check-updates;
+                                    toggled(on) => { root.check-updates-changed(on); }
+                                }
+                            }
+                            SectionTitle {
+                                text: "Privacy";
+                                height: 44px;
+                                vertical-alignment: bottom;
+                            }
+                            Card {
+                                icon: Icons.shield;
+                                title: "Offer to report crashes";
+                                description: "Saved on this PC only. After a crash you can open one as a GitHub issue, to check and send yourself. " + root.crash-info;
+                                HorizontalLayout {
+                                    spacing: 12px;
+                                    DmButton {
+                                        text: "Reports";
+                                        clicked => { root.open-crashes(); }
+                                    }
+                                    Toggle {
+                                        label: "Offer to report crashes";
+                                        checked <=> root.crash-reports;
+                                        toggled(on) => { root.crash-reports-changed(on); }
+                                    }
+                                }
+                            }
+                            Card {
+                                icon: Icons.lock;
+                                title: "Privacy statement";
+                                description: "Nothing is sent anywhere unless you ask. The update check is the only automatic connection.";
+                                HorizontalLayout {
+                                    spacing: 8px;
+                                    DmButton {
+                                        text: "Read it";
+                                        clicked => { root.open-privacy(); }
+                                    }
+                                    DmButton {
+                                        text: "Welcome guide";
+                                        clicked => { root.show-welcome(); }
+                                    }
+                                }
+                            }
+                            SectionTitle {
+                                text: "This copy";
+                                height: 44px;
+                                vertical-alignment: bottom;
                             }
                             Card {
                                 icon: Icons.folder;

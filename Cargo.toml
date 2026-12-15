@@ -45,3 +45,12 @@ lto = "fat"
 codegen-units = 1
 panic = "abort"
 strip = "symbols"
+
+# What the Release workflow ships: the release profile, plus line tables in a
+# separate PDB (not shipped; attached to the GitHub release) so the
+# `module+offset` lines in crash reports can be turned back into code.
+[profile.dist]
+inherits = "release"
+debug = "line-tables-only"
+split-debuginfo = "packed"
+strip = "none"

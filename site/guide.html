@@ -1,0 +1,75 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Guide · Deskmate</title>
+  <meta name="description" content="How to use Deskmate: clipboard history, window layouts and startup apps.">
+  <link rel="icon" href="icon.png">
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <div class="wrap">
+    <header class="top">
+      <img src="icon.png" alt="">
+      <a class="name" href="./">Deskmate</a>
+      <nav>
+        <a href="guide.html" aria-current="page">Guide</a>
+        <a href="privacy.html">Privacy</a>
+        <a href="https://github.com/BasicallyMental/deskmate">GitHub</a>
+      </nav>
+    </header>
+
+    <main class="prose">
+      <h1>Using Deskmate</h1>
+      <p>Deskmate lives in the tray, next to the clock (it may be under the <strong>^</strong> arrow). Click the icon to open it; right-click for the menu. The first time it starts, a short welcome guide lets you choose which features to use.</p>
+
+      <h2>Install</h2>
+      <ul>
+        <li>Download <strong>Setup</strong> from the <a href="https://github.com/BasicallyMental/deskmate/releases/latest">latest release</a>: <code>…-win-Setup.exe</code> for most PCs, <code>…-win-arm64-Setup.exe</code> for ARM PCs (such as Snapdragon laptops). Or run <kbd>winget install BasicallyMental.Deskmate</kbd>.</li>
+        <li>It installs for your account only and needs no administrator rights. It needs Windows 10 version 22H2 or Windows 11 (check with <kbd>Win</kbd>+<kbd>R</kbd>, <code>winver</code>).</li>
+        <li>Updates download in the background and install the next time Deskmate starts (About page: "Check for updates automatically").</li>
+        <li>Until Deskmate's code signing is in place, Windows SmartScreen may warn about an unrecognised app. Choose <em>More info</em> → <em>Run anyway</em>.</li>
+      </ul>
+
+      <h2>Clipboard history</h2>
+      <p>Press <kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>V</kbd> anywhere. A list of what you copied opens at the text cursor.</p>
+      <ul>
+        <li>Type to search, including words inside copied pictures.</li>
+        <li><kbd>Enter</kbd> pastes; <kbd>Shift</kbd>+<kbd>Enter</kbd> pastes as plain text (for a picture: the text in it).</li>
+        <li><kbd>Ctrl</kbd>+<kbd>P</kbd> pins an item so it's kept; <kbd>Delete</kbd> removes one.</li>
+        <li><strong>Paste several, one at a time:</strong> pick items with <kbd>Ctrl</kbd>+<kbd>Space</kbd> (or Ctrl+click), press <kbd>Enter</kbd> to paste the first, then <kbd>Ctrl</kbd>+<kbd>Alt</kbd>+<kbd>Shift</kbd>+<kbd>V</kbd> for each next one.</li>
+        <li>Prefer <kbd>Win</kbd>+<kbd>V</kbd>? Turn on "Replace Windows clipboard" on the Clipboard page. Deskmate restarts Explorer once to take the shortcut over; turning it off (or uninstalling) gives it back.</li>
+        <li>Pause recording for 10 minutes from the tray menu. Password managers are ignored, and copies that look like browser passwords are forgotten after 30 seconds.</li>
+      </ul>
+
+      <h2>Window layouts</h2>
+      <ul>
+        <li>Arrange your windows, then on the Layouts page give the arrangement a name and save it.</li>
+        <li>Restore it from the tray menu, the Layouts page, or a shortcut you give it.</li>
+        <li>With "Put windows back when monitors return" on, Deskmate does it by itself when you dock, undock or plug a monitor in.</li>
+        <li>Edit a layout to rename it, drop windows, match windows by title, or open apps that aren't running.</li>
+      </ul>
+
+      <h2>Startup apps</h2>
+      <ul>
+        <li>The Startup page lists everything that starts with Windows, with a plain-English description and how much it slows your sign-in.</li>
+        <li>Set each item to <strong>On</strong>, <strong>Off</strong>, or <strong>Delayed</strong> by 30 seconds to 5 minutes. Delayed apps are started by Deskmate after you sign in, one after another, so the PC is usable sooner.</li>
+        <li>With "Notice which apps I use" on, Deskmate suggests startup apps you haven't opened in weeks.</li>
+        <li>Every change is listed under Recent changes and can be undone. "Restore all" switches every delayed item back on in Windows.</li>
+        <li>Delayed items only start while Deskmate starts at sign-in. If you stop using Deskmate, uninstall it (which restores them), or run <code>Deskmate.exe --restore-startup</code>.</li>
+      </ul>
+
+      <h2>Uninstall</h2>
+      <p>Use <em>Settings → Apps → Installed apps → Deskmate → Uninstall</em>, or <kbd>winget uninstall BasicallyMental.Deskmate</kbd>. Deskmate first undoes its changes to Windows: delayed startup items are switched back on (an item installed for all users may show one administrator prompt), Win+V goes back to Windows, and the sign-in entry is removed. Your data in <code>%LOCALAPPDATA%\Deskmate</code> is kept; delete that folder to remove it too.</p>
+
+      <h2>Something wrong?</h2>
+      <p>See the <a href="https://github.com/BasicallyMental/deskmate/issues">issues on GitHub</a>, or open a new one. The About page has buttons for the logs and the data folder, which help when describing a problem.</p>
+    </main>
+
+    <footer>
+      <a href="./">Deskmate</a> · Open source under the <a href="https://github.com/BasicallyMental/deskmate/blob/main/LICENSE">MIT licence</a>
+    </footer>
+  </div>
+</body>
+</html>

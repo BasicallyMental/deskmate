@@ -69,6 +69,10 @@ impl AppPaths {
     pub fn startup_dir(&self) -> PathBuf {
         self.root.join("startup")
     }
+    /// Crash reports (plain text, never sent anywhere by Deskmate itself).
+    pub fn crashes_dir(&self) -> PathBuf {
+        self.root.join("crashes")
+    }
     /// Encrypted image files for large clipboard images.
     pub fn images_dir(&self) -> PathBuf {
         self.root.join("images")

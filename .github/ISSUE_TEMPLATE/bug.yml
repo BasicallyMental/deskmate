@@ -1,0 +1,50 @@
+name: Bug report
+description: Something doesn't work as it should.
+labels: [bug]
+body:
+  - type: textarea
+    id: what
+    attributes:
+      label: What happened?
+      description: What did you do, what did you expect, and what happened instead?
+    validations:
+      required: true
+  - type: dropdown
+    id: feature
+    attributes:
+      label: Which part of Deskmate?
+      options:
+        - Clipboard history
+        - Window layouts
+        - Startup apps
+        - Installing or updating
+        - Something else
+    validations:
+      required: true
+  - type: input
+    id: version
+    attributes:
+      label: Deskmate version
+      description: Shown on the About page.
+      placeholder: "0.1.0"
+    validations:
+      required: true
+  - type: input
+    id: windows
+    attributes:
+      label: Windows version
+      description: Press Win+R, type `winver`, press Enter.
+      placeholder: "Windows 11 23H2 (build 22631.4602)"
+    validations:
+      required: true
+  - type: textarea
+    id: setup
+    attributes:
+      label: Your setup
+      description: Anything relevant, e.g. number of monitors and their scaling, docking station, the app involved.
+  - type: textarea
+    id: log
+    attributes:
+      label: Log lines
+      description: About page → Logs. Paste the lines around the time it happened. Logs never contain what you copied, but please read them before posting.
+      render: text

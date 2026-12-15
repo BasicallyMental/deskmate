@@ -24,8 +24,29 @@ pub struct Settings {
     pub startup: StartupSettings,
     /// Light, dark, or follow Windows.
     pub appearance: Appearance,
-    /// Opt-in crash reporting. `None` means the user hasn't been asked yet.
+    /// Whether to offer, after a crash, to report it on GitHub. Reports are
+    /// only ever saved on this PC; sending one is always the user's own click.
+    /// `None` means the user hasn't been asked yet (they are offered).
     pub crash_reports: Option<bool>,
+    pub updates: UpdateSettings,
+    /// The welcome guide has been finished (or skipped).
+    pub onboarded: bool,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(default, rename_all = "camelCase")]
+pub struct UpdateSettings {
+    /// Check GitHub for a new version once a day and download it in the
+    /// background. It's installed the next time Deskmate starts.
+    pub check_automatically: bool,
+}
+
+impl Default for UpdateSettings {
+    fn default() -> Self {
+        Self {
+            check_automatically: true,
+        }
+    }
 }
 
 impl Default for Settings {
@@ -39,6 +60,8 @@ impl Default for Settings {
             startup: StartupSettings::default(),
             appearance: Appearance::default(),
             crash_reports: None,
+            updates: UpdateSettings::default(),
+            onboarded: false,
         }
     }
 }
