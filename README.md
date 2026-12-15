@@ -12,7 +12,7 @@ Everything stays on your PC: no account, no cloud, no telemetry.
 
 **Status:** early development. Nothing to install yet.
 
-- Built with C# / .NET 10 and WPF
+- Written in Rust, with [Slint](https://slint.dev) for the interface
 - Supports Windows 11 and Windows 10 22H2
 
 ## License
