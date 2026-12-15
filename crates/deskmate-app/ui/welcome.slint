@@ -1,0 +1,391 @@
+// First-run guide, and the "Deskmate closed unexpectedly" dialog.
+
+import { Theme, Icons } from "theme.slint";
+import { Body, DmButton, Icon, Toggle } from "widgets.slint";
+
+// One row in the guide: icon, title and text on the left, a switch on the right.
+component ChoiceRow inherits Rectangle {
+    in property <string> icon;
+    in property <string> title;
+    in property <string> text;
+    in-out property <bool> checked;
+    in property <bool> show-toggle: true;
+    callback toggled(bool);
+
+    background: Theme.card;
+    border-radius: Theme.radius-card;
+    border-width: 1px;
+    border-color: Theme.stroke;
+    min-height: 64px;
+
+    HorizontalLayout {
+        padding: 14px;
+        padding-left: 16px;
+        spacing: 14px;
+        Icon {
+            data: root.icon;
+            y: (parent.height - self.height) / 2;
+            color: Theme.accent;
+        }
+        VerticalLayout {
+            alignment: center;
+            spacing: 2px;
+            horizontal-stretch: 1;
+            Text {
+                text: root.title;
+                font-size: 14px;
+                font-weight: 600;
+                color: Theme.text;
+                wrap: word-wrap;
+            }
+            Text {
+                text: root.text;
+                font-size: 12.5px;
+                color: Theme.text-secondary;
+                wrap: word-wrap;
+            }
+        }
+        if root.show-toggle: VerticalLayout {
+            alignment: center;
+            Toggle {
+                label: root.title;
+                checked <=> root.checked;
+                toggled(on) => { root.toggled(on); }
+            }
+        }
+    }
+}
+
+// The dots under the guide: which step this is.
+component Steps inherits HorizontalLayout {
+    in property <int> count;
+    in property <int> current;
+    spacing: 6px;
+    alignment: center;
+    for i in root.count: Rectangle {
+        width: i == root.current ? 18px : 6px;
+        height: 6px;
+        border-radius: 3px;
+        background: i == root.current ? Theme.accent : Theme.stroke-strong;
+        animate width { duration: 150ms; easing: ease-out; }
+    }
+}
+
+export component WelcomeWindow inherits Window {
+    title: "Welcome to Deskmate";
+    icon: @image-url("../res/deskmate-tray.png");
+    background: Theme.backdrop;
+    default-font-family: Theme.font;
+    width: 600px;
+    height: 560px;
+
+    in-out property <int> step: 0;
+    out property <int> steps: 3;
+
+    in-out property <bool> clipboard-on: true;
+    in-out property <bool> layouts-on: true;
+    in-out property <bool> startup-on: true;
+    in-out property <bool> start-at-login: true;
+    in-out property <bool> check-updates: true;
+    in-out property <bool> crash-reports: true;
+    in property <string> popup-hotkey: "Ctrl+Shift+V";
+    in property <string> version;
+
+    // Done (or skipped): save the choices above and close.
+    callback finish();
+    callback open-privacy();
+
+    forward-focus: keys;
+    keys := FocusScope {
+        key-pressed(event) => {
+            if (event.text == Key.Escape) {
+                root.finish();
+                return accept;
+            }
+            reject
+        }
+    }
+
+    VerticalLayout {
+        padding: 28px;
+        padding-bottom: 20px;
+        spacing: 18px;
+
+        // Heading
+        HorizontalLayout {
+            spacing: 14px;
+            Image {
+                source: @image-url("../res/deskmate-256.png");
+                width: 44px;
+                height: 44px;
+            }
+            VerticalLayout {
+                alignment: center;
+                spacing: 2px;
+                Text {
+                    text: root.step == 0 ? "Welcome to Deskmate"
+                        : root.step == 1 ? "Where to find it"
+                        : "Your data stays on this PC";
+                    font-family: Theme.font-display;
+                    font-size: 24px;
+                    font-weight: 600;
+                    color: Theme.text;
+                }
+                Text {
+                    text: root.step == 0 ? "Three everyday Windows chores, handled by one small tray app. Pick what you want; you can change it any time."
+                        : root.step == 1 ? "Deskmate runs quietly in the tray, next to the clock."
+                        : "No account, no cloud, no tracking. Deskmate only goes online if you let it.";
+                    font-size: 13px;
+                    color: Theme.text-secondary;
+                    wrap: word-wrap;
+                }
+            }
+        }
+
+        // Step 1: features
+        if root.step == 0: VerticalLayout {
+            spacing: 8px;
+            vertical-stretch: 1;
+            ChoiceRow {
+                icon: Icons.clipboard;
+                title: "Clipboard history";
+                text: "Everything you copy (text, pictures, files), searchable, kept encrypted on this PC. Passwords from browsers are skipped.";
+                checked <=> root.clipboard-on;
+            }
+            ChoiceRow {
+                icon: Icons.layouts;
+                title: "Window layouts";
+                text: "Save where your windows are and put them back with one shortcut, or by itself when a monitor is plugged in.";
+                checked <=> root.layouts-on;
+            }
+            ChoiceRow {
+                icon: Icons.startup;
+                title: "Startup apps";
+                text: "See what starts with Windows, in plain English. Delay the heavy ones so the PC is usable sooner.";
+                checked <=> root.startup-on;
+            }
+            Rectangle { vertical-stretch: 1; }
+        }
+
+        // Step 2: how to use it
+        if root.step == 1: VerticalLayout {
+            spacing: 8px;
+            vertical-stretch: 1;
+            ChoiceRow {
+                icon: Icons.keyboard;
+                show-toggle: false;
+                title: root.clipboard-on ? "Press " + root.popup-hotkey + " for clipboard history" : "Clipboard history is off";
+                text: root.clipboard-on
+                    ? "Type to search, Enter to paste. Prefer Win+V? Deskmate can take it over: Clipboard page, \"Replace Windows clipboard\"."
+                    : "Switch it on any time from the General page.";
+            }
+            ChoiceRow {
+                icon: Icons.home;
+                show-toggle: false;
+                title: "Click the tray icon for everything else";
+                text: "Settings, layouts and startup apps live in one window. If you can't see the icon, it may be under the ^ arrow by the clock.";
+            }
+            ChoiceRow {
+                icon: Icons.sign-in;
+                title: "Start Deskmate when I sign in";
+                text: "Needed for clipboard history to start recording straight away, and for delayed startup apps to launch.";
+                checked <=> root.start-at-login;
+            }
+            Rectangle { vertical-stretch: 1; }
+        }
+
+        // Step 3: privacy
+        if root.step == 2: VerticalLayout {
+            spacing: 8px;
+            vertical-stretch: 1;
+            ChoiceRow {
+                icon: Icons.update;
+                title: "Check for updates";
+                text: "Once a day Deskmate asks GitHub for a newer version and downloads it in the background. Nothing about you or your PC is sent.";
+                checked <=> root.check-updates;
+            }
+            ChoiceRow {
+                icon: Icons.file;
+                title: "Offer to report crashes";
+                text: "If Deskmate crashes it saves a short report on this PC. Next time it can open it as a GitHub issue, for you to read and send yourself.";
+                checked <=> root.crash-reports;
+            }
+            Rectangle { vertical-stretch: 1; }
+            HorizontalLayout {
+                alignment: start;
+                Text {
+                    text: "Read the privacy statement";
+                    font-size: 12.5px;
+                    color: Theme.accent;
+                    TouchArea {
+                        mouse-cursor: pointer;
+                        clicked => { root.open-privacy(); }
+                    }
+                }
+            }
+        }
+
+        // Footer
+        HorizontalLayout {
+            spacing: 8px;
+            Text {
+                text: root.version != "" ? "v" + root.version : "";
+                vertical-alignment: center;
+                font-size: 12px;
+                color: Theme.text-tertiary;
+                width: 80px;
+            }
+            VerticalLayout {
+                alignment: center;
+                horizontal-stretch: 1;
+                Steps {
+                    count: root.steps;
+                    current: root.step;
+                }
+            }
+            HorizontalLayout {
+                spacing: 8px;
+                width: 200px;
+                alignment: end;
+                if root.step > 0: DmButton {
+                    text: "Back";
+                    clicked => { root.step -= 1; }
+                }
+                if root.step == 0: DmButton {
+                    text: "Skip";
+                    clicked => { root.finish(); }
+                }
+                DmButton {
+                    primary: true;
+                    text: root.step < root.steps - 1 ? "Next" : "Done";
+                    clicked => {
+                        if (root.step < root.steps - 1) {
+                            root.step += 1;
+                        } else {
+                            root.finish();
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+export component CrashWindow inherits Window {
+    title: "Deskmate";
+    icon: @image-url("../res/deskmate-tray.png");
+    background: Theme.backdrop;
+    default-font-family: Theme.font;
+    width: 580px;
+    height: 300px;
+
+    // e.g. "Crash: index out of bounds" and "15 Dec, 09:30".
+    in property <string> summary;
+    in property <int> count: 1;
+    in-out property <bool> dont-ask;
+
+    callback report();
+    callback show-file();
+    callback close(bool);
+
+    VerticalLayout {
+        padding: 24px;
+        spacing: 14px;
+        HorizontalLayout {
+            spacing: 12px;
+            Icon {
+                data: Icons.about;
+                color: Theme.accent;
+                width: 28px;
+                height: 28px;
+            }
+            Text {
+                text: "Deskmate closed unexpectedly";
+                font-family: Theme.font-display;
+                font-size: 20px;
+                font-weight: 600;
+                color: Theme.text;
+                vertical-alignment: center;
+            }
+        }
+        Body {
+            text: (root.count > 1 ? "It happened " + root.count + " times since you last looked. " : "")
+                + "A short report was saved on this PC. Reporting it on GitHub helps get it fixed: you'll see the whole report in your browser first, and nothing is sent unless you submit it.";
+        }
+        Rectangle {
+            background: Theme.card;
+            border-radius: Theme.radius-control;
+            border-width: 1px;
+            border-color: Theme.stroke;
+            height: 40px;
+            HorizontalLayout {
+                padding-left: 12px;
+                padding-right: 12px;
+                Text {
+                    text: root.summary;
+                    vertical-alignment: center;
+                    font-family: "Cascadia Mono";
+                    font-size: 12px;
+                    color: Theme.text-secondary;
+                    overflow: elide;
+                }
+            }
+        }
+        Rectangle { vertical-stretch: 1; }
+        HorizontalLayout {
+            spacing: 8px;
+            Rectangle {
+                horizontal-stretch: 1;
+                accessible-role: checkbox;
+                accessible-checkable: true;
+                accessible-checked: root.dont-ask;
+                accessible-label: "Don't ask again";
+                accessible-action-default => { root.dont-ask = !root.dont-ask; }
+                HorizontalLayout {
+                    spacing: 8px;
+                    Rectangle {
+                        width: 18px;
+                        height: 18px;
+                        y: (parent.height - self.height) / 2;
+                        border-radius: 4px;
+                        border-width: root.dont-ask ? 0 : 1px;
+                        border-color: Theme.text-secondary;
+                        background: root.dont-ask ? Theme.accent : transparent;
+                        if root.dont-ask: Icon {
+                            data: "M6 12l4 4l8-8";
+                            color: Theme.on-accent;
+                            width: 14px;
+                            height: 14px;
+                            x: 2px;
+                            y: 2px;
+                        }
+                    }
+                    Text {
+                        text: "Don't ask again";
+                        vertical-alignment: center;
+                        font-size: 13px;
+                        color: Theme.text-secondary;
+                    }
+                    Rectangle { horizontal-stretch: 1; }
+                }
+                TouchArea {
+                    mouse-cursor: pointer;
+                    clicked => { root.dont-ask = !root.dont-ask; }
+                }
+            }
+            DmButton {
+                text: "View report";
+                clicked => { root.show-file(); }
+            }
+            DmButton {
+                text: "Close";
+                clicked => { root.close(root.dont-ask); }
+            }
+            DmButton {
+                primary: true;
+                text: "Report on GitHub…";
+                clicked => { root.report(); }
+            }
+        }
+    }
+}

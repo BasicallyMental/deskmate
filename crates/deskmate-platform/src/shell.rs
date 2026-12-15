@@ -1,7 +1,9 @@
 //! Opening folders and links with the user's default handler, and starting programs.
 
 use windows::Win32::UI::Shell::ShellExecuteW;
-use windows::Win32::UI::WindowsAndMessaging::SW_SHOWNORMAL;
+use windows::Win32::UI::WindowsAndMessaging::{
+    MB_ICONINFORMATION, MB_OK, MB_SETFOREGROUND, MessageBoxW, SW_SHOWNORMAL,
+};
 use windows::core::{HSTRING, PCWSTR, w};
 
 /// Opens a folder in Explorer, or an `https://` link in the default browser.
@@ -59,4 +61,21 @@ pub fn show_in_folder(path: &str) -> anyhow::Result<()> {
         anyhow::bail!("couldn't open the folder of {path}");
     }
     Ok(())
+}
+
+/// Shows a plain Windows message box and waits for OK. For the few moments
+/// when Deskmate can't show its own window (e.g. it won't run at all).
+pub fn message_box(title: &str, text: &str) {
+    let title = HSTRING::from(title);
+    let text = HSTRING::from(text);
+    // SAFETY: both strings are valid NUL-terminated UTF-16 for the call; no
+    // owner window.
+    unsafe {
+        MessageBoxW(
+            None,
+            &text,
+            &title,
+            MB_OK | MB_ICONINFORMATION | MB_SETFOREGROUND,
+        );
+    }
 }

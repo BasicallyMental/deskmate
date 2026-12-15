@@ -39,14 +39,19 @@ use crate::layouts_ui::{self, LayoutsUi};
 use crate::popup::{self, PAUSE_FOR, Popup};
 use crate::startup_sys::WinSystem;
 use crate::startup_ui::{self, StartupUi};
-use crate::ui::{SettingsWindow, Theme, Toast, Tray};
+use crate::ui::{CrashWindow, SettingsWindow, Theme, Toast, Tray, WelcomeWindow};
+use crate::updates::{self, Updates};
 
-const REPOSITORY_URL: &str = "https://github.com/BasicallyMental/deskmate";
+pub(crate) const REPOSITORY_URL: &str = "https://github.com/BasicallyMental/deskmate";
 
 /// `Deskmate.exe --restore-startup`: switch every delayed startup item back
 /// on in Windows and exit. For the uninstaller, and for anyone who wants to
 /// undo Deskmate's delays without opening it.
 const RESTORE_STARTUP_ARG: &str = "--restore-startup";
+
+/// `Deskmate.exe --test-crash`: panics five seconds after starting, to try
+/// out crash reports (see docs/testing.md).
+const TEST_CRASH_ARG: &str = "--test-crash";
 
 /// Platform hotkey ids.
 const HOTKEY_ID_POPUP: i32 = 1;
@@ -93,6 +98,9 @@ pub(crate) struct App {
     memory_timer: slint::Timer,
     /// Updates the tray and windows when a pause ends.
     pause_timer: slint::Timer,
+    pub(crate) updates: Updates,
+    pub(crate) welcome: Option<WelcomeWindow>,
+    pub(crate) crash_window: Option<CrashWindow>,
 }
 
 thread_local! {
@@ -128,9 +136,33 @@ fn try_run() -> anyhow::Result<()> {
     let paths = AppPaths::for_current_user()?;
     paths.ensure()?;
     let _log_guard = deskmate_core::logging::init(&paths.logs_dir())?;
+    deskmate_core::crash::install_panic_hook(
+        paths.crashes_dir(),
+        deskmate_core::crash::Environment {
+            version: deskmate_core::VERSION.into(),
+            arch: std::env::consts::ARCH.into(),
+            os: deskmate_platform::crash::windows_version(),
+        },
+        deskmate_platform::crash::stack,
+    );
+    deskmate_platform::crash::catch_exceptions();
 
     if std::env::args().any(|a| a == RESTORE_STARTUP_ARG) {
         return restore_startup(&paths);
+    }
+    // Setup only checks for Windows 10 (Velopack ignores the build number),
+    // so the 22H2 minimum is enforced here. Debug builds skip it (Wine reports
+    // an older build).
+    let build = deskmate_platform::crash::windows_build();
+    if !cfg!(debug_assertions) && !deskmate_core::windows_supported(build) {
+        tracing::warn!(?build, "this Windows build is too old");
+        shell::message_box(
+            "Deskmate",
+            "Deskmate needs Windows 10 version 22H2 or Windows 11.\n\n\
+             Update Windows with Windows Update, then start Deskmate again. \
+             You can uninstall Deskmate from Settings > Apps in the meantime.",
+        );
+        return Ok(());
     }
     tracing::info!(
         version = deskmate_core::VERSION,
@@ -174,6 +206,7 @@ fn try_run() -> anyhow::Result<()> {
     tray.on_restore_layout(|name| {
         with_app(|app| app.layouts.restore(&name));
     });
+    tray.on_restart_to_update(|| with_app(updates::restart_to_update).unwrap_or(()));
     tray.on_quit(|| {
         tracing::info!("quit from the tray menu");
         let _ = slint::quit_event_loop();
@@ -266,6 +299,9 @@ fn try_run() -> anyhow::Result<()> {
         toast_timer: slint::Timer::default(),
         memory_timer: slint::Timer::default(),
         pause_timer: slint::Timer::default(),
+        updates: Updates::default(),
+        welcome: None,
+        crash_window: None,
     };
     APP.with(|cell| *cell.borrow_mut() = Some(app));
 
@@ -286,12 +322,27 @@ fn try_run() -> anyhow::Result<()> {
     })
     .transpose()?;
 
-    // Started by hand: show the window so the user sees something happen.
-    // Started at login: stay quietly in the tray.
-    if !started_by_windows {
+    // First run: the welcome guide. Otherwise, started by hand: show the
+    // window so the user sees something happen; started at login: stay
+    // quietly in the tray.
+    let onboarded = with_app(|app| {
+        updates::schedule(app);
+        crate::welcome::offer_crash_reports(app);
+        if !app.settings.onboarded {
+            crate::welcome::show(app);
+        }
+        app.settings.onboarded
+    })
+    .unwrap_or(true);
+    if onboarded && !started_by_windows {
         open_settings(None);
     }
     log_memory_after(Duration::from_secs(15));
+    if std::env::args().any(|a| a == TEST_CRASH_ARG) {
+        slint::Timer::single_shot(Duration::from_secs(5), || {
+            panic!("test crash requested with {TEST_CRASH_ARG}");
+        });
+    }
 
     slint::run_event_loop_until_quit()?;
 
@@ -533,6 +584,9 @@ impl App {
         w.set_data_folder(self.paths.root().display().to_string().into());
         w.set_storage_info(self.storage_info.clone().into());
         w.set_memory_info(memory_text().into());
+        w.set_crash_reports(self.settings.crash_reports != Some(false));
+        w.set_crash_info(crash_info(&self.paths).into());
+        updates::refresh(self);
         w.set_status_text(self.status_text().into());
         apply_theme(&w.global::<Theme>());
         self.refresh_clipboard_info();
@@ -625,60 +679,69 @@ pub(crate) fn open_settings(page: Option<i32>) {
     }
 }
 
+/// Turns "Start at login" on or off (restoring delayed startup items first
+/// when switching off).
+pub(crate) fn set_start_at_login(app: &mut App, on: bool) {
+    if !on && !startup_ui::restore_before_switching_off(app, "start at login switched off") {
+        app.refresh_window();
+        return;
+    }
+    let result = if on {
+        autostart::enable(&app.exe)
+    } else {
+        autostart::disable()
+    };
+    if let Err(e) = result {
+        tracing::error!("couldn't change start at login: {e}");
+    }
+    app.settings.start_at_login = on;
+    app.save_settings();
+    app.refresh_window();
+}
+
+/// Switches a feature on or off, saving the choice.
+pub(crate) fn set_module(app: &mut App, id: ModuleId, on: bool) {
+    if app.settings.modules.is_enabled(id) == on && app.modules.running().any(|m| m == id) == on {
+        return;
+    }
+    if id == ModuleId::Startup
+        && !on
+        && !startup_ui::restore_before_switching_off(app, "startup feature switched off")
+    {
+        app.refresh_window();
+        return;
+    }
+    app.settings.modules.set(id, on);
+    app.save_settings();
+    if let Err(e) = app.modules.set_enabled(id, on) {
+        tracing::error!(module = id.key(), "couldn't switch module: {e}");
+        app.settings.modules.set(id, false);
+        app.save_settings();
+    }
+    if id == ModuleId::Clipboard {
+        app.sync_clipboard();
+    }
+    if id == ModuleId::Layouts {
+        layouts_ui::apply_hotkeys(app);
+    }
+    if id == ModuleId::Startup {
+        startup_ui::sync_usage(app);
+    }
+    app.refresh_window();
+}
+
 fn create_settings_window() -> anyhow::Result<SettingsWindow> {
     let w = SettingsWindow::new()?;
 
     w.on_start_at_login_changed(|on| {
-        with_app(|app| {
-            if !on && !startup_ui::restore_before_switching_off(app, "start at login switched off")
-            {
-                app.refresh_window();
-                return;
-            }
-            let result = if on {
-                autostart::enable(&app.exe)
-            } else {
-                autostart::disable()
-            };
-            if let Err(e) = result {
-                tracing::error!("couldn't change start at login: {e}");
-            }
-            app.settings.start_at_login = on;
-            app.save_settings();
-            app.refresh_window();
-        });
+        with_app(|app| set_start_at_login(app, on));
     });
 
     w.on_module_changed(|key, on| {
         let Some(id) = ModuleId::from_key(&key) else {
             return;
         };
-        with_app(|app| {
-            if id == ModuleId::Startup
-                && !on
-                && !startup_ui::restore_before_switching_off(app, "startup feature switched off")
-            {
-                app.refresh_window();
-                return;
-            }
-            app.settings.modules.set(id, on);
-            app.save_settings();
-            if let Err(e) = app.modules.set_enabled(id, on) {
-                tracing::error!(module = id.key(), "couldn't switch module: {e}");
-                app.settings.modules.set(id, false);
-                app.save_settings();
-            }
-            if id == ModuleId::Clipboard {
-                app.sync_clipboard();
-            }
-            if id == ModuleId::Layouts {
-                layouts_ui::apply_hotkeys(app);
-            }
-            if id == ModuleId::Startup {
-                startup_ui::sync_usage(app);
-            }
-            app.refresh_window();
-        });
+        with_app(|app| set_module(app, id, on));
     });
 
     w.on_appearance_changed(|index| {
@@ -798,6 +861,31 @@ fn create_settings_window() -> anyhow::Result<SettingsWindow> {
         with_app(|app| open_or_log(&app.paths.logs_dir().display().to_string()));
     });
     w.on_open_repository(|| open_or_log(REPOSITORY_URL));
+    w.on_open_privacy(|| open_or_log(crate::welcome::PRIVACY_URL));
+    w.on_show_welcome(|| with_app(crate::welcome::show).unwrap_or(()));
+    w.on_check_updates_now(|| with_app(updates::check).unwrap_or(()));
+    w.on_restart_to_update(|| with_app(updates::restart_to_update).unwrap_or(()));
+    w.on_check_updates_changed(|on| {
+        with_app(|app| {
+            app.settings.updates.check_automatically = on;
+            app.save_settings();
+            updates::schedule(app);
+            updates::refresh(app);
+        });
+    });
+    w.on_crash_reports_changed(|on| {
+        with_app(|app| {
+            app.settings.crash_reports = Some(on);
+            app.save_settings();
+        });
+    });
+    w.on_open_crashes(|| {
+        with_app(|app| {
+            let dir = app.paths.crashes_dir();
+            let _ = std::fs::create_dir_all(&dir);
+            open_or_log(&dir.display().to_string());
+        });
+    });
 
     // Closing the window frees it; Deskmate keeps running in the tray.
     w.window().on_close_requested(|| {
@@ -953,7 +1041,7 @@ fn on_app_event(event: AppEvent) {
 }
 
 /// `--restore-startup`: hands every delayed item back to Windows.
-fn restore_startup(paths: &AppPaths) -> anyhow::Result<()> {
+pub(crate) fn restore_startup(paths: &AppPaths) -> anyhow::Result<()> {
     let exe = std::env::current_exe()?;
     let system = WinSystem::new(&exe);
     let restored = deskmate_startup::restore_all_in(&system, &paths.startup_dir())?;
@@ -1047,6 +1135,22 @@ pub(crate) fn apply_theme(theme: &Theme<'_>) {
     theme.set_on_accent_for_dark(color(accent.dark_mode.readable_foreground()));
 }
 
+/// How many crash reports are saved, for the About page.
+fn crash_info(paths: &AppPaths) -> String {
+    let n = std::fs::read_dir(paths.crashes_dir())
+        .map(|d| {
+            d.flatten()
+                .filter(|e| e.file_name().to_string_lossy().starts_with("crash-"))
+                .count()
+        })
+        .unwrap_or(0);
+    match n {
+        0 => "None saved.".into(),
+        1 => "1 saved.".into(),
+        n => format!("{n} saved."),
+    }
+}
+
 fn memory_text() -> String {
     match process::memory_usage() {
         Ok(m) => format!(
@@ -1071,7 +1175,7 @@ fn log_memory_after(delay: Duration) {
     });
 }
 
-fn open_or_log(target: &str) {
+pub(crate) fn open_or_log(target: &str) {
     if let Err(e) = shell::open(target) {
         tracing::warn!("{e}");
     }

@@ -1,0 +1,11 @@
+name: Idea
+description: Suggest something Deskmate could do better.
+labels: [idea]
+body:
+  - type: textarea
+    id: problem
+    attributes:
+      label: What are you trying to do?
+      description: The problem first, then any solution you have in mind.
+    validations:
+      required: true

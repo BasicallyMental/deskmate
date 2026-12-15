@@ -1,0 +1,219 @@
+name: Release
+
+# Builds, (signs,) packages and publishes a release when a version tag is
+# pushed, e.g. `git tag v0.1.0 && git push origin v0.1.0`. The tag must match
+# the version in Cargo.toml.
+#
+# Run it by hand (Actions → Release → Run workflow) for a dry run: everything
+# is built and packaged and kept as workflow artifacts, but nothing is
+# published.
+#
+# Optional setup, all in Settings → Secrets and variables → Actions:
+# - Code signing (SignPath Foundation, once the project is accepted):
+#   variables SIGNPATH_ORGANIZATION_ID, SIGNPATH_PROJECT_SLUG and
+#   SIGNPATH_POLICY_SLUG (e.g. "release-signing"), secret SIGNPATH_API_TOKEN.
+#   Without them the signing step is skipped and the binaries are unsigned.
+# - winget: variable WINGET_ENABLED = true and secret WINGET_TOKEN (a classic
+#   token with public_repo scope, for a fork of microsoft/winget-pkgs). The
+#   first submission is made by hand; see packaging/winget/README.md.
+
+on:
+  push:
+    tags: ["v*"]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: false
+
+env:
+  CARGO_TERM_COLOR: always
+  OPENSSL_SRC_PERL: C:\Strawberry\perl\bin\perl.exe
+  # aws-lc (TLS for the update checker) otherwise needs NASM installed.
+  AWS_LC_SYS_PREBUILT_NASM: 1
+  # Keep in step with the `velopack` crate version in crates/deskmate-app.
+  VPK_VERSION: 1.2.161
+  PACK_ID: BasicallyMental.Deskmate
+  # Windows 10 22H2 is build 19045. Velopack's Setup only checks for Windows 10
+  # (it ignores the build number), so Deskmate itself refuses older builds at
+  # start; this still records the minimum in the package.
+  MIN_OS: win10.0.19045
+
+jobs:
+  package:
+    name: Build and package (${{ matrix.arch }})
+    runs-on: windows-latest
+    strategy:
+      fail-fast: true
+      matrix:
+        include:
+          - arch: x64
+            target: x86_64-pc-windows-msvc
+            channel: win
+          - arch: arm64
+            target: aarch64-pc-windows-msvc
+            channel: win-arm64
+    outputs:
+      version: ${{ steps.version.outputs.version }}
+      prerelease: ${{ steps.version.outputs.prerelease }}
+    steps:
+      - uses: actions/checkout@v5
+
+      - name: Read the version
+        id: version
+        shell: pwsh
+        run: |
+          $v = (Select-String -Path Cargo.toml -Pattern '^version = "(.+)"' | Select-Object -First 1).Matches[0].Groups[1].Value
+          if ("${{ github.ref_type }}" -eq "tag" -and "${{ github.ref_name }}" -ne "v$v") {
+            throw "Tag ${{ github.ref_name }} doesn't match Cargo.toml version $v"
+          }
+          $pre = if ($v.StartsWith("0.") -or $v.Contains("-")) { "true" } else { "false" }
+          "version=$v" >> $env:GITHUB_OUTPUT
+          "prerelease=$pre" >> $env:GITHUB_OUTPUT
+          "Deskmate $v ($( if ($pre -eq 'true') { 'pre-release' } else { 'release' } ))" >> $env:GITHUB_STEP_SUMMARY
+
+      - name: Install toolchain and target
+        run: |
+          rustup toolchain install
+          rustup target add ${{ matrix.target }}
+      - uses: Swatinem/rust-cache@v2
+        with:
+          key: dist-${{ matrix.target }}
+
+      - name: Build
+        run: cargo build --profile dist --locked --target ${{ matrix.target }} -p deskmate-app -p deskmate-elevated
+
+      - name: Collect binaries and symbols
+        shell: pwsh
+        run: |
+          $out = "target/${{ matrix.target }}/dist"
+          New-Item -ItemType Directory -Force publish, symbols | Out-Null
+          Copy-Item "$out/Deskmate.exe", "$out/deskmate-elevated.exe" publish/
+          # Rust names the PDBs Deskmate.pdb and deskmate_elevated.pdb.
+          Copy-Item "$out/*.pdb" symbols/
+          if (-not (Test-Path symbols/Deskmate.pdb)) { throw "Deskmate.pdb missing" }
+          Get-ChildItem publish/*.exe |
+            ForEach-Object { "{0,-24} {1,8:N1} MB" -f $_.Name, ($_.Length / 1MB) } |
+            Tee-Object -Append -FilePath $env:GITHUB_STEP_SUMMARY
+
+      - name: Upload unsigned binaries
+        id: unsigned
+        uses: actions/upload-artifact@v4
+        with:
+          name: unsigned-${{ matrix.arch }}
+          path: publish/*.exe
+          if-no-files-found: error
+
+      # Skipped until SignPath is set up (see the top of this file).
+      - name: Sign with SignPath
+        if: vars.SIGNPATH_PROJECT_SLUG != ''
+        uses: signpath/github-action-submit-signing-request@v1
+        with:
+          api-token: ${{ secrets.SIGNPATH_API_TOKEN }}
+          organization-id: ${{ vars.SIGNPATH_ORGANIZATION_ID }}
+          project-slug: ${{ vars.SIGNPATH_PROJECT_SLUG }}
+          signing-policy-slug: ${{ vars.SIGNPATH_POLICY_SLUG }}
+          github-artifact-id: ${{ steps.unsigned.outputs.artifact-id }}
+          wait-for-completion: true
+          output-artifact-directory: publish
+
+      - name: Install vpk
+        run: dotnet tool install -g vpk --version ${{ env.VPK_VERSION }}
+
+      # The previous release lets vpk build a small delta update from it.
+      - name: Download the previous release
+        if: github.ref_type == 'tag'
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          $extra = @()
+          if ("${{ steps.version.outputs.prerelease }}" -eq "true") { $extra += "--pre" }
+          vpk download github --repoUrl "${{ github.server_url }}/${{ github.repository }}" `
+            --channel ${{ matrix.channel }} --outputDir releases --token $env:GH_TOKEN @extra
+          if ($LASTEXITCODE -ne 0) { "No earlier release to make a delta from." }
+          exit 0
+
+      - name: Package
+        shell: pwsh
+        run: |
+          $v = "${{ steps.version.outputs.version }}"
+          $notes = "packaging/release-notes.md"
+          vpk pack `
+            --packId $env:PACK_ID `
+            --packVersion $v `
+            --packTitle Deskmate `
+            --packAuthors BasicallyMental `
+            --packDir publish `
+            --mainExe Deskmate.exe `
+            --icon crates/deskmate-app/res/deskmate.ico `
+            --runtime "$env:MIN_OS-${{ matrix.arch }}" `
+            --channel ${{ matrix.channel }} `
+            --shortcuts StartMenuRoot `
+            --releaseNotes $notes `
+            --outputDir releases
+          if ($LASTEXITCODE -ne 0) { throw "vpk pack failed" }
+          Compress-Archive -Path symbols/* -DestinationPath "releases/Deskmate-$v-${{ matrix.arch }}-symbols.zip"
+          Get-ChildItem releases -File |
+            ForEach-Object { "{0,-56} {1,8:N1} MB" -f $_.Name, ($_.Length / 1MB) } |
+            Tee-Object -Append -FilePath $env:GITHUB_STEP_SUMMARY
+          $setup = Get-Item "releases/${env:PACK_ID}-${{ matrix.channel }}-Setup.exe"
+          if ($setup.Length -gt 15MB) {
+            "::warning::Setup is $([math]::Round($setup.Length / 1MB, 1)) MB, over the 15 MB target"
+          }
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: releases-${{ matrix.arch }}
+          path: releases/
+          if-no-files-found: error
+
+  publish:
+    name: Publish to GitHub Releases
+    needs: package
+    if: github.ref_type == 'tag'
+    runs-on: windows-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: releases-*
+      - name: Install vpk
+        run: dotnet tool install -g vpk --version ${{ env.VPK_VERSION }}
+      - name: Upload
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          $v = "${{ needs.package.outputs.version }}"
+          $extra = @()
+          if ("${{ needs.package.outputs.prerelease }}" -eq "true") { $extra += "--pre" }
+          $repo = "${{ github.server_url }}/${{ github.repository }}"
+          # x64 creates the release; arm64 is merged into it.
+          vpk upload github --repoUrl $repo --token $env:GH_TOKEN --outputDir releases-x64 `
+            --channel win --releaseName "Deskmate $v" --tag "v$v" --publish @extra
+          if ($LASTEXITCODE -ne 0) { throw "upload (x64) failed" }
+          vpk upload github --repoUrl $repo --token $env:GH_TOKEN --outputDir releases-arm64 `
+            --channel win-arm64 --releaseName "Deskmate $v" --tag "v$v" --publish --merge @extra
+          if ($LASTEXITCODE -ne 0) { throw "upload (arm64) failed" }
+          # Symbols, for turning crash report offsets back into code.
+          gh release upload "v$v" releases-x64/*-symbols.zip releases-arm64/*-symbols.zip --clobber
+
+  winget:
+    name: Update winget
+    needs: [package, publish]
+    if: github.ref_type == 'tag' && vars.WINGET_ENABLED == 'true'
+    runs-on: windows-latest
+    steps:
+      - uses: vedantmgoyal9/winget-releaser@v2
+        with:
+          identifier: BasicallyMental.Deskmate
+          version: ${{ needs.package.outputs.version }}
+          release-tag: v${{ needs.package.outputs.version }}
+          installers-regex: '-Setup\.exe$'
+          token: ${{ secrets.WINGET_TOKEN }}

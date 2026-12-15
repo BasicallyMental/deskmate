@@ -18,6 +18,8 @@ env:
   # OpenSSL (vendored, for SQLCipher) is configured with Perl. Git for Windows'
   # Perl lacks modules OpenSSL needs, so use Strawberry Perl, which the runner has.
   OPENSSL_SRC_PERL: C:\Strawberry\perl\bin\perl.exe
+  # aws-lc (TLS for the update checker) otherwise needs NASM installed.
+  AWS_LC_SYS_PREBUILT_NASM: 1
 
 jobs:
   lint-test:

@@ -274,6 +274,81 @@ and the undo history and categories are in `startup.json` there.
    numbered like the list below it. Maximised windows fill their monitor;
    minimised ones aren't drawn.
 
+## Shipping (M5)
+
+### Welcome guide
+
+1. Quit Deskmate, then in `%LOCALAPPDATA%\Deskmate\settings.json` set
+   `"onboarded": false` (or start from an empty data folder).
+2. Start Deskmate. The welcome guide opens instead of the main window.
+3. Switch one feature off on the first step, go through all three steps, press
+   **Done**. The main window opens; the switched-off feature is off on the
+   General page; the About page shows the update and crash-report choices you
+   made.
+4. Open it again from About → **Welcome guide**, press Esc: it closes without
+   changing anything you didn't touch.
+5. Check both light and dark mode, and at 150% scaling: no text cut off.
+
+### Crash reports
+
+1. Start `Deskmate.exe --test-crash`. Five seconds later it crashes on
+   purpose. `%LOCALAPPDATA%\Deskmate\crashes` now holds one `crash-….txt`.
+   Open it: version, Windows version, the message, a list of
+   `Deskmate.exe+0x…` lines, and nothing personal.
+2. Start Deskmate normally. "Deskmate closed unexpectedly" appears.
+   - **View report** opens it in Notepad.
+   - **Report on GitHub…** opens a new-issue page in the browser with the
+     title and body filled in, and your user folder shown as
+     `%USERPROFILE%`. Don't submit it (close the tab).
+3. Start Deskmate again: no dialog (the report is marked `.seen`).
+4. Crash again, tick **Don't ask again**, Close. Crash once more and restart:
+   no dialog, and About → "Offer to report crashes" is off.
+5. Release builds only (MSVC, from the Release workflow): download the
+   `-symbols.zip` from the release and check that an offset resolves, e.g.
+   in a Developer PowerShell
+   `llvm-symbolizer --obj=Deskmate.exe --relative-address 0x1234` with the
+   PDB beside it.
+
+### Installer, updates, uninstall (needs a release)
+
+Use the Windows 10 VM for the first pass, so your own PC stays clean.
+
+1. Download `BasicallyMental.Deskmate-win-Setup.exe` from the release. Note
+   its size (target: under 15 MB). Run it: no admin prompt; Deskmate starts and
+   shows the welcome guide; Start menu has "Deskmate".
+2. Settings → Apps shows Deskmate. `%LOCALAPPDATA%\BasicallyMental.Deskmate`
+   holds the program; `%LOCALAPPDATA%\Deskmate` the data.
+3. **Too-old Windows:** on a Windows 10 build older than 22H2 (19045), Setup
+   installs (Velopack's Setup only checks for Windows 10), but Deskmate shows
+   "Deskmate needs Windows 10 version 22H2 or Windows 11" and exits. winget
+   refuses to install it at all. (Needs a 21H2 VM, if you have one.)
+4. **Update:** with a newer release published, About → **Check now**. It
+   downloads, the tray menu gets "Restart to update to …", and About shows
+   "… is ready". Choose **Restart now**: Deskmate restarts as the new
+   version (About shows it) with settings and history intact. Also check the
+   other path: quit and start Deskmate; the update installs on that start.
+5. Switch "Check for updates automatically" off, restart, wait three minutes:
+   the log has no `update check` lines.
+6. **Uninstall:** first delay a startup item, turn on "Replace Windows
+   clipboard", and leave "Start at sign-in" on. Then uninstall from Settings →
+   Apps. Afterwards:
+   - the delayed item is On again in Task Manager's Startup tab (an item for
+     all users asks for admin once);
+   - Win+V opens Windows' clipboard again (Explorer restarts during
+     uninstall);
+   - Task Manager no longer lists Deskmate at startup;
+   - `%LOCALAPPDATA%\Deskmate` still exists (history is kept).
+   The log there ends with `uninstall hook finished`.
+7. **winget** (once the package is accepted): `winget install
+   BasicallyMental.Deskmate`, `winget upgrade`, `winget uninstall
+   BasicallyMental.Deskmate` behave like the steps above.
+
+### Website
+
+After merging to `main`, check <https://basicallymental.github.io/deskmate/>
+in light and dark mode and on a phone, and that the privacy link in the
+welcome guide and on the About page opens the privacy page.
+
 ## Win+V takeover
 
 This changes a Windows setting and restarts Explorer, so close any File

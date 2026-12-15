@@ -1,0 +1,60 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Privacy · Deskmate</title>
+  <meta name="description" content="What Deskmate keeps, where, and the only times it goes online.">
+  <link rel="icon" href="icon.png">
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <div class="wrap">
+    <header class="top">
+      <img src="icon.png" alt="">
+      <a class="name" href="./">Deskmate</a>
+      <nav>
+        <a href="guide.html">Guide</a>
+        <a href="privacy.html" aria-current="page">Privacy</a>
+        <a href="https://github.com/BasicallyMental/deskmate">GitHub</a>
+      </nav>
+    </header>
+
+    <main class="prose">
+      <h1>Privacy statement</h1>
+      <p><strong>This program will not transfer any information to other networked systems unless specifically requested by the user or the person installing or operating it.</strong></p>
+      <p>Deskmate has no account, no server and no analytics. The rest of this page says exactly what it keeps and the only times it connects to the internet.</p>
+
+      <h2>What stays on your PC</h2>
+      <p>Everything Deskmate keeps is in <code>%LOCALAPPDATA%\Deskmate</code>, in your own Windows profile:</p>
+      <ul>
+        <li><strong>Clipboard history</strong>: in an encrypted database (SQLCipher). The key is protected by Windows (DPAPI), so only your Windows account on this PC can open it. Copies that apps mark as private (password managers, for example) are never recorded, and copies that look like passwords are kept in memory only, for 30 seconds.</li>
+        <li><strong>Text in pictures</strong> is read by Windows' own built-in text recognition, on your PC.</li>
+        <li><strong>Window layouts, startup changes and settings</strong>: plain files.</li>
+        <li><strong>App usage</strong> (if "Notice which apps I use" is on): for each program (by file name only), when it was last in front and how long it was in front each day. No window titles, no keystrokes. Used only to suggest startup apps you never use. Daily totals are kept for 90 days.</li>
+        <li><strong>Logs</strong>: a week of technical logs for troubleshooting. They never contain what you copied.</li>
+        <li><strong>Crash reports</strong>: see below.</li>
+      </ul>
+      <p>Uninstalling Deskmate leaves this folder in place so a reinstall keeps your history. Delete the folder to remove everything.</p>
+
+      <h2>When Deskmate goes online</h2>
+      <ul>
+        <li><strong>Update checks.</strong> If "Check for updates automatically" is on (you choose when you first start Deskmate, and can change it on the About page), Deskmate asks GitHub once a day whether there's a newer release, and downloads it if there is. The request contains nothing about you beyond what any web request does (your IP address, seen by GitHub). With the setting off, Deskmate only checks when you press "Check now".</li>
+        <li><strong>Links you click</strong>, such as "Search the web" for a startup item or "Source code", open in your browser.</li>
+      </ul>
+      <p>That's all. Nothing else in Deskmate uses the network.</p>
+
+      <h2>Crash reports</h2>
+      <p>If Deskmate crashes, it writes a short text report into the <code>crashes</code> folder: the Deskmate and Windows versions, the error message, and the position in Deskmate's code where it happened. It never includes what you copied.</p>
+      <p>Nothing is sent. The next time Deskmate starts it can offer to open the report as a new issue on GitHub. Your browser shows the whole report first, with your user folder replaced by <code>%USERPROFILE%</code>; it's only posted if you press Submit yourself, under your own GitHub account. You can turn the offer off at any time ("Offer to report crashes" on the About page, or "Don't ask again").</p>
+
+      <h2>Contact</h2>
+      <p>Questions or concerns: <a href="https://github.com/BasicallyMental/deskmate/issues">open an issue on GitHub</a>.</p>
+    </main>
+
+    <footer>
+      <a href="./">Deskmate</a> · Open source under the <a href="https://github.com/BasicallyMental/deskmate/blob/main/LICENSE">MIT licence</a>
+    </footer>
+  </div>
+</body>
+</html>

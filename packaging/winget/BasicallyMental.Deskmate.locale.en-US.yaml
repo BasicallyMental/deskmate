@@ -1,0 +1,34 @@
+# Default locale manifest. See README.md in this folder.
+# yaml-language-server: $schema=https://aka.ms/winget-manifest.defaultLocale.1.9.0.schema.json
+PackageIdentifier: BasicallyMental.Deskmate
+PackageVersion: 0.1.0
+PackageLocale: en-US
+Publisher: BasicallyMental
+PublisherUrl: https://github.com/BasicallyMental
+PublisherSupportUrl: https://github.com/BasicallyMental/deskmate/issues
+PrivacyUrl: https://basicallymental.github.io/deskmate/privacy.html
+PackageName: Deskmate
+PackageUrl: https://basicallymental.github.io/deskmate/
+License: MIT
+LicenseUrl: https://github.com/BasicallyMental/deskmate/blob/main/LICENSE
+ShortDescription: Clipboard history, window layouts and startup apps in one small tray app.
+Description: |-
+  Deskmate replaces three everyday Windows chores with one small, fast tray app:
+  searchable clipboard history (text, pictures and files, encrypted on your PC),
+  saved window layouts that come back when you plug in a monitor, and a startup
+  manager that explains each item in plain English and can delay the heavy ones.
+  Everything stays on your PC: no account, no cloud, no telemetry.
+Moniker: deskmate
+Tags:
+  - clipboard
+  - clipboard-history
+  - clipboard-manager
+  - startup
+  - startup-manager
+  - window-manager
+  - window-layout
+  - tray
+  - productivity
+ReleaseNotesUrl: https://github.com/BasicallyMental/deskmate/releases/tag/v0.1.0
+ManifestType: defaultLocale
+ManifestVersion: 1.9.0

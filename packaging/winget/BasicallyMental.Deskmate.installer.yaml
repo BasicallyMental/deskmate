@@ -1,0 +1,26 @@
+# Installer manifest. See README.md in this folder.
+# yaml-language-server: $schema=https://aka.ms/winget-manifest.installer.1.9.0.schema.json
+PackageIdentifier: BasicallyMental.Deskmate
+PackageVersion: 0.1.0
+MinimumOSVersion: 10.0.19045.0
+InstallerType: exe
+Scope: user
+InstallModes:
+  - interactive
+  - silent
+InstallerSwitches:
+  Silent: --silent
+  SilentWithProgress: --silent
+UpgradeBehavior: install
+# Velopack registers the uninstall entry under the package id.
+ProductCode: BasicallyMental.Deskmate
+ReleaseDate: 2026-12-15
+Installers:
+  - Architecture: x64
+    InstallerUrl: https://github.com/BasicallyMental/deskmate/releases/download/v0.1.0/BasicallyMental.Deskmate-win-Setup.exe
+    InstallerSha256: 0000000000000000000000000000000000000000000000000000000000000000
+  - Architecture: arm64
+    InstallerUrl: https://github.com/BasicallyMental/deskmate/releases/download/v0.1.0/BasicallyMental.Deskmate-win-arm64-Setup.exe
+    InstallerSha256: 0000000000000000000000000000000000000000000000000000000000000000
+ManifestType: installer
+ManifestVersion: 1.9.0
