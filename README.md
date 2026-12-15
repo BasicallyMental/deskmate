@@ -10,7 +10,7 @@ One Windows tray app that replaces three things:
 
 Everything stays on your PC: no account, no cloud, no telemetry.
 
-**Status:** early development. Milestone M1 (clipboard history) is in progress; there's no release to install yet.
+**Status:** early development. Clipboard history (M1) and window layouts (M2) are built and waiting for testing on real Windows; there's no release to install yet.
 
 - Written in Rust, with [Slint](https://slint.dev) for the interface
 - Supports Windows 11 and Windows 10 22H2
@@ -46,8 +46,8 @@ try. Official builds come from CI (MSVC, x64 and ARM64).
 
 Logs are in `%LOCALAPPDATA%\Deskmate\logs`. Set `DESKMATE_LOG=debug` for more detail.
 
-Manual checks on real Windows (measurements, the clipboard app matrix, Win+V
-takeover, the Windows 10 VM) are described in [docs/testing.md](docs/testing.md).
+Manual checks on real Windows (measurements, the clipboard app matrix, layouts
+on two monitors, Win+V takeover, the Windows 10 VM) are described in [docs/testing.md](docs/testing.md).
 
 ## Layout
 
@@ -57,7 +57,8 @@ takeover, the Windows 10 VM) are described in [docs/testing.md](docs/testing.md)
 | `deskmate-core` | Settings, encrypted storage (SQLCipher), hotkeys, logging, the `Module` trait. Platform-independent |
 | `deskmate-platform` | Safe wrappers over Windows APIs. The only crate with `unsafe` code |
 | `deskmate-clipboard` | Clipboard history: deciding what to keep, the secret rule, the encrypted history, retention |
-| `deskmate-layouts`, `deskmate-startup` | The other two features (skeletons until M2–M3) |
+| `deskmate-layouts` | Window layouts: matching windows, placing them on the monitors connected now, saved layouts, restoring when monitors change |
+| `deskmate-startup` | Startup & Background (skeleton until M3) |
 | `deskmate-elevated` | Small helper run through UAC for the few changes that need admin rights |
 
 ## License

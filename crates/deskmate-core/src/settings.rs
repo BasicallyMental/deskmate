@@ -20,6 +20,7 @@ pub struct Settings {
     pub start_at_login: bool,
     pub modules: ModuleToggles,
     pub clipboard: ClipboardSettings,
+    pub layouts: LayoutSettings,
     /// Light, dark, or follow Windows.
     pub appearance: Appearance,
     /// Opt-in crash reporting. `None` means the user hasn't been asked yet.
@@ -33,6 +34,7 @@ impl Default for Settings {
             start_at_login: true,
             modules: ModuleToggles::default(),
             clipboard: ClipboardSettings::default(),
+            layouts: LayoutSettings::default(),
             appearance: Appearance::default(),
             crash_reports: None,
         }
@@ -165,6 +167,20 @@ impl Default for ClipboardSettings {
             .map(String::from)
             .to_vec(),
         }
+    }
+}
+
+/// Layouts settings. The layouts themselves live in the `layouts` folder.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(default, rename_all = "camelCase")]
+pub struct LayoutSettings {
+    /// Put windows back where they were when a known set of monitors returns.
+    pub auto_restore: bool,
+}
+
+impl Default for LayoutSettings {
+    fn default() -> Self {
+        Self { auto_restore: true }
     }
 }
 

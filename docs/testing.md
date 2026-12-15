@@ -1,8 +1,9 @@
 # Testing Deskmate on Windows
 
 Automated tests run in CI. This page covers the checks a person has to do on
-real Windows: measuring a build, trying clipboard history in common apps, the
-Win+V takeover, and setting up a Windows 10 virtual machine.
+real Windows: measuring a build, trying clipboard history in common apps,
+layouts on two monitors, the Win+V takeover, and setting up a Windows 10
+virtual machine.
 
 ## Get a build
 
@@ -100,6 +101,57 @@ Then repeat with **Shift+Enter**, which pastes without formatting.
 
 The history file is `%LOCALAPPDATA%\Deskmate\deskmate.db`. It's encrypted, so
 opening it in a SQLite tool should fail.
+
+## Layouts (M2)
+
+Layouts needs two physical monitors: virtual machines can't unplug a screen.
+For the log lines below, start Deskmate with `DESKMATE_LOG=debug`.
+
+### Saving and restoring
+
+Open this test set: Chrome, VS Code, File Explorer, Teams, Spotify and the
+Settings app. Spread them over both monitors, with one window maximised and
+one minimised.
+
+1. **Layouts → Save the current layout**, name it `Test`. The layout should
+   list every window, with the right monitor and size.
+2. Give it a shortcut (click **Off**, press e.g. Ctrl+Alt+1).
+3. Move everything around: different monitor, different size, maximise the
+   minimised one, minimise the maximised one.
+4. Press the shortcut. Every window goes back, in the right state, on the
+   right monitor. A notification says how many were moved, and the log has
+   `layout restored layout=Test moved=… in_place=… ms=…`.
+5. Do the same from the tray: **Restore layout → Test**.
+6. Close Spotify, turn on **Open apps that aren't running** for `Test` (under
+   Edit), and restore. Spotify starts and its window goes into place.
+7. **Two windows of one app.** Open two VS Code windows on different
+   projects, save a layout, then swap their positions. Restore: they may
+   swap back wrongly if the titles changed a lot. Under Edit, type part of
+   each project's name in **Title contains** and restore again: each goes to
+   its own place.
+8. **Administrator windows.** Open Task Manager (it runs as administrator),
+   save, move it, restore. It isn't moved, and the result says "Running as
+   administrator, not moved: Task Manager".
+9. **Mixed scaling.** If the monitors use different scaling (e.g. 100% and
+   150%), check that windows moved between them keep the right size.
+
+### When monitors change (acceptance test)
+
+Do this twice: once with Windows' **Settings → System → Display → Multiple
+displays → Remember window locations based on monitor connection** on, and
+once with it off. The Layouts page says whether Windows' setting is on.
+
+1. With both monitors connected, arrange some windows on both and wait 20
+   seconds (Deskmate records positions every 15 seconds).
+2. Unplug the second monitor. Windows moves its windows to the first one.
+3. Plug it back in. Within 2 seconds of the screen coming back, the windows
+   should be back where they were. The log has `monitors changed` and
+   `windows put back after monitor change moved=… ms=…`.
+4. Also try turning the second monitor off and on at its power button, and
+   letting both sleep and wake.
+
+Positions are kept in `%LOCALAPPDATA%\Deskmate\layouts\monitor-sets.json`
+and saved layouts in `layouts.json` there (readable JSON, fine to back up).
 
 ## Win+V takeover
 

@@ -1,4 +1,4 @@
-//! Opening folders and links with the user's default handler.
+//! Opening folders and links with the user's default handler, and starting programs.
 
 use windows::Win32::UI::Shell::ShellExecuteW;
 use windows::Win32::UI::WindowsAndMessaging::SW_SHOWNORMAL;
@@ -21,6 +21,22 @@ pub fn open(target: &str) -> anyhow::Result<()> {
     // ShellExecute returns a value greater than 32 on success.
     if result.0 as usize <= 32 {
         anyhow::bail!("couldn't open {target} (code {})", result.0 as usize);
+    }
+    Ok(())
+}
+
+/// Starts a program, in its own folder (some apps expect that).
+pub fn start_program(path: &str) -> anyhow::Result<()> {
+    let exe = HSTRING::from(path);
+    let dir = std::path::Path::new(path)
+        .parent()
+        .map(|d| HSTRING::from(d.as_os_str()))
+        .unwrap_or_default();
+    // SAFETY: as in `open`.
+    let result =
+        unsafe { ShellExecuteW(None, w!("open"), &exe, PCWSTR::null(), &dir, SW_SHOWNORMAL) };
+    if result.0 as usize <= 32 {
+        anyhow::bail!("couldn't start {path} (code {})", result.0 as usize);
     }
     Ok(())
 }

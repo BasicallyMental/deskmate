@@ -9,6 +9,7 @@
 
 pub mod autostart;
 pub mod clipboard;
+pub mod desktop;
 pub mod dpapi;
 pub mod platform_thread;
 pub mod process;
