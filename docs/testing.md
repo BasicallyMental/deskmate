@@ -213,6 +213,67 @@ Run this on the Windows 11 PC, then the Windows 10 VM. Have Task Manager's
 Deskmate's delay list is `%LOCALAPPDATA%\Deskmate\startup\delayed-startup.json`
 and the undo history and categories are in `startup.json` there.
 
+## Smart features (M4)
+
+### Text in pictures
+
+1. Copy a screenshot with text in it (Win+Shift+S, or Print Screen) and a
+   photo of a page. Within a few seconds the popup shows each as
+   "Image W × H · *the first words*".
+2. Search the popup for a word that's only in a picture: the picture is
+   found.
+3. Select the picture and press **Shift+Enter** in Notepad: its text is
+   pasted. Plain **Enter** still pastes the picture (try Paint or Word).
+4. Under Clipboard, switch **Find text in pictures** off: new pictures are
+   no longer read. Switch it back on: pictures copied meanwhile are read.
+5. If nothing is ever read, the log says `text in pictures won't be read: …`
+   (Windows has no OCR language for your display language; Settings › Time
+   & language › Language can add one).
+
+### Paste queue
+
+1. Open the history, pick three items with **Ctrl+Space** (or Ctrl+click).
+   Each shows its number; the hint at the bottom changes.
+2. Press **Enter** in Notepad: the first is pasted, and a note says to press
+   **Ctrl+Alt+Shift+V** for the next. Press it twice: the second and third
+   are pasted in order. The tray tooltip shows "2 of 3 pasted" in between.
+3. Start another queue and cancel it from the tray menu (**Cancel paste
+   queue**) or the popup's notice. Ctrl+Alt+Shift+V then does nothing in
+   Deskmate (it's only claimed while a queue runs).
+4. Try a queue into Word, a browser text box and an elevated PowerShell
+   (the last shows "Copied. Press Ctrl+V…").
+5. Under Clipboard, change the **Paste next** shortcut and run a queue with
+   the new one.
+
+### Usage, sign-in cost and suggestions
+
+1. With Deskmate starting at sign-in, sign out and in. A minute after
+   sign-in the log has `measured sign-in cost programs=…`. On the Startup
+   page, **More** on an app shows **At sign-in** ("High impact: 2.5 s CPU,
+   40 MB disk (one sign-in)") and the subtitle shows its impact. Compare
+   the High/Medium/Low with Task Manager's **Startup impact** column; note
+   any big differences.
+2. **Running** lists the startup apps running now, with memory and CPU.
+   Background apps (OneDrive, a VPN, a password manager, audio or mouse
+   software) are labelled and never get a suggestion.
+3. **Last used** under **More** fills in as you use apps. Lock the PC for a
+   while: that time isn't counted.
+4. Suggestions start after a week of noticing. To check them sooner, close
+   Deskmate, subtract 1728000 (20 days in seconds) from the `since` number in
+   `%LOCALAPPDATA%\Deskmate\startup\usage.json`, start Deskmate and open
+   **Running**: apps in the App category you haven't used, that take 50 MB or more (or cost Medium or
+   more at sign-in), get "… Stop it starting with Windows?" with **Switch
+   off** and **Not this one**. *Acceptance:* OneDrive, a VPN, a password
+   manager and audio/peripheral helpers are never suggested.
+5. Switch **Notice which apps I use** off: `usage.json` is deleted.
+
+### Layout map
+
+1. On Layouts, **Edit** a layout saved with windows on both monitors. A map
+   shows the two monitors as arranged in Windows, with each window's outline
+   numbered like the list below it. Maximised windows fill their monitor;
+   minimised ones aren't drawn.
+
 ## Win+V takeover
 
 This changes a Windows setting and restarts Explorer, so close any File

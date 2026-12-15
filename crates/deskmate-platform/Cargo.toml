@@ -16,6 +16,11 @@ tracing.workspace = true
 crossbeam-channel.workspace = true
 windows-registry.workspace = true
 windows = { workspace = true, features = [
+    "Foundation",
+    "Foundation_Collections",
+    "Graphics_Imaging",
+    "Media_Ocr",
+    "Storage_Streams",
     "Win32_Devices_Display",
     "Win32_Foundation",
     "Win32_Graphics_Dwm",
@@ -36,12 +41,14 @@ windows = { workspace = true, features = [
     "Win32_System_Memory",
     "Win32_System_Ole",
     "Win32_System_Registry",
+    "Win32_System_RemoteDesktop",
     "Win32_System_Services",
     "Win32_System_SystemInformation",
     "Win32_System_TaskScheduler",
     "Win32_System_ProcessStatus",
     "Win32_System_Threading",
     "Win32_System_Variant",
+    "Win32_UI_Accessibility",
     "Win32_UI_HiDpi",
     "Win32_UI_Input_KeyboardAndMouse",
     "Win32_UI_Shell",

@@ -120,12 +120,7 @@ pub fn set_state(
                         .unwrap_or("This item can't be delayed."),
                 ));
             };
-            let exe = item.path.as_deref().map(|p| {
-                p.rsplit(['\\', '/'])
-                    .next()
-                    .unwrap_or(p)
-                    .to_ascii_lowercase()
-            });
+            let exe = item.exe();
             let previous = store.delayed_item(&item.id).cloned();
             store.put_delayed(DelayedItem {
                 id: item.id.clone(),
@@ -218,6 +213,7 @@ pub(crate) mod tests {
         pub running: Mutex<Vec<String>>,
         pub clock: Mutex<u64>,
         pub boot: Mutex<u64>,
+        pub processes: Mutex<Vec<deskmate_core::startup::ProcessSample>>,
     }
 
     impl FakeSystem {
@@ -282,6 +278,9 @@ pub(crate) mod tests {
         }
         fn running_programs(&self) -> Vec<String> {
             self.running.lock().unwrap().clone()
+        }
+        fn processes(&self) -> Vec<deskmate_core::startup::ProcessSample> {
+            self.processes.lock().unwrap().clone()
         }
         fn boot_time(&self) -> u64 {
             *self.boot.lock().unwrap()

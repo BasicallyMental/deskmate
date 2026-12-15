@@ -4,7 +4,7 @@
 use std::time::Duration;
 
 use deskmate_core::fsutil::unix_seconds;
-use deskmate_core::startup::{ApprovedList, ElevatedOp, FileFacts, RawScan};
+use deskmate_core::startup::{ApprovedList, ElevatedOp, FileFacts, ProcessSample, RawScan};
 
 use crate::model::Launch;
 
@@ -35,6 +35,8 @@ pub trait System: Send + Sync {
     fn launch(&self, launch: &Launch) -> Result<(), SysError>;
     /// File names (lower case) of running programs.
     fn running_programs(&self) -> Vec<String>;
+    /// Every process Deskmate can look at, with what it has used.
+    fn processes(&self) -> Vec<ProcessSample>;
     /// When Windows started, as Unix seconds. May wobble by a second or two.
     fn boot_time(&self) -> u64;
 

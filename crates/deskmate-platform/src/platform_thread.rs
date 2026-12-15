@@ -20,14 +20,19 @@ use windows::Win32::Foundation::{
     ERROR_CLASS_ALREADY_EXISTS, ERROR_HOTKEY_ALREADY_REGISTERED, HWND, LPARAM, LRESULT, WPARAM,
 };
 use windows::Win32::System::LibraryLoader::GetModuleHandleW;
+use windows::Win32::System::RemoteDesktop::{
+    NOTIFY_FOR_THIS_SESSION, WTSRegisterSessionNotification, WTSUnRegisterSessionNotification,
+};
+use windows::Win32::UI::Accessibility::{HWINEVENTHOOK, SetWinEventHook, UnhookWinEvent};
 use windows::Win32::UI::Input::KeyboardAndMouse::{
     HOT_KEY_MODIFIERS, MOD_NOREPEAT, RegisterHotKey, UnregisterHotKey,
 };
 use windows::Win32::UI::WindowsAndMessaging::{
-    CreateWindowExW, DefWindowProcW, DestroyWindow, DispatchMessageW, FindWindowW, GetMessageW,
-    MSG, PostMessageW, PostQuitMessage, RegisterClassW, TranslateMessage, WM_APP,
-    WM_CLIPBOARDUPDATE, WM_CLOSE, WM_DESTROY, WM_DISPLAYCHANGE, WM_HOTKEY, WM_SETTINGCHANGE,
-    WNDCLASSW, WS_EX_TOOLWINDOW, WS_POPUP,
+    CreateWindowExW, DefWindowProcW, DestroyWindow, DispatchMessageW, EVENT_SYSTEM_FOREGROUND,
+    FindWindowW, GetMessageW, MSG, PostMessageW, PostQuitMessage, RegisterClassW, TranslateMessage,
+    WINEVENT_OUTOFCONTEXT, WINEVENT_SKIPOWNPROCESS, WM_APP, WM_CLIPBOARDUPDATE, WM_CLOSE,
+    WM_DESTROY, WM_DISPLAYCHANGE, WM_HOTKEY, WM_SETTINGCHANGE, WM_WTSSESSION_CHANGE, WNDCLASSW,
+    WS_EX_TOOLWINDOW, WS_POPUP,
 };
 use windows::core::{PCWSTR, w};
 
@@ -36,6 +41,9 @@ const CLASS_NAME: PCWSTR = w!("Deskmate.PlatformWindow");
 const WM_APP_COMMAND: u32 = WM_APP + 1;
 /// Posted by a second Deskmate.exe to ask this one to show itself.
 const WM_APP_SHOW: u32 = WM_APP + 2;
+/// `WM_WTSSESSION_CHANGE` reasons.
+const WTS_SESSION_LOCK: usize = 7;
+const WTS_SESSION_UNLOCK: usize = 8;
 
 /// Events from Windows, delivered on the platform thread.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -51,6 +59,11 @@ pub enum PlatformEvent {
     ThemeChanged,
     /// The clipboard changed (only while the listener is on).
     ClipboardChanged(Box<RawClipboard>),
+    /// Another app came to the front (only while watching): the path of its
+    /// program, if Deskmate may see it.
+    Foreground { program: Option<String> },
+    /// The session was locked or unlocked (only while watching the foreground).
+    SessionLocked(bool),
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
@@ -73,6 +86,7 @@ enum Command {
         id: i32,
     },
     ClipboardListener(bool),
+    WatchForeground(bool),
     WriteClipboard {
         formats: Vec<ClipFormat>,
         options: WriteOptions,
@@ -88,6 +102,8 @@ type EventHandler = Box<dyn Fn(PlatformEvent) + Send>;
 struct ThreadState {
     on_event: EventHandler,
     commands: Receiver<Command>,
+    /// The foreground WinEvent hook, while watching.
+    foreground_hook: Option<HWINEVENTHOOK>,
 }
 
 thread_local! {
@@ -117,6 +133,7 @@ impl PlatformThread {
                     *s.borrow_mut() = Some(ThreadState {
                         on_event,
                         commands: cmd_rx,
+                        foreground_hook: None,
                     })
                 });
                 match create_window() {
@@ -159,6 +176,14 @@ impl PlatformThread {
     /// and delivered as [`PlatformEvent::ClipboardChanged`].
     pub fn set_clipboard_listener(&self, on: bool) {
         let _ = self.send(Command::ClipboardListener(on));
+    }
+
+    /// Starts or stops watching which app is in front, and whether the
+    /// session is locked: [`PlatformEvent::Foreground`] and
+    /// [`PlatformEvent::SessionLocked`]. This is an out-of-process WinEvent
+    /// hook: it sees which window came to the front, never any input.
+    pub fn watch_foreground(&self, on: bool) {
+        let _ = self.send(Command::WatchForeground(on));
     }
 
     /// Replaces the clipboard's contents. Blocks until done.
@@ -323,6 +348,7 @@ fn run_commands(hwnd: HWND) {
                     Err(_) => {}
                 }
             }
+            Command::WatchForeground(on) => watch_foreground(hwnd, on),
             Command::WriteClipboard {
                 formats,
                 options,
@@ -335,6 +361,73 @@ fn run_commands(hwnd: HWND) {
             }
         }
     }
+}
+
+fn watch_foreground(hwnd: HWND, on: bool) {
+    let current = STATE.with(|s| s.borrow().as_ref().and_then(|st| st.foreground_hook));
+    match (on, current) {
+        (true, None) => {
+            // SAFETY: an out-of-context hook delivered to this thread's message
+            // loop; the callback is a plain function that lives forever.
+            let hook = unsafe {
+                SetWinEventHook(
+                    EVENT_SYSTEM_FOREGROUND,
+                    EVENT_SYSTEM_FOREGROUND,
+                    None,
+                    Some(on_foreground),
+                    0,
+                    0,
+                    WINEVENT_OUTOFCONTEXT | WINEVENT_SKIPOWNPROCESS,
+                )
+            };
+            if hook.is_invalid() {
+                tracing::warn!("couldn't watch which app is in front");
+                return;
+            }
+            // SAFETY: registering our own window; undone when watching stops.
+            if let Err(e) = unsafe { WTSRegisterSessionNotification(hwnd, NOTIFY_FOR_THIS_SESSION) }
+            {
+                tracing::debug!("no lock notifications: {e}");
+            }
+            STATE.with(|s| {
+                if let Some(st) = s.borrow_mut().as_mut() {
+                    st.foreground_hook = Some(hook);
+                }
+            });
+            tracing::info!("watching which app is in front");
+        }
+        (false, Some(hook)) => {
+            // SAFETY: the hook was set by this thread and is removed once.
+            unsafe {
+                let _ = UnhookWinEvent(hook);
+                let _ = WTSUnRegisterSessionNotification(hwnd);
+            }
+            STATE.with(|s| {
+                if let Some(st) = s.borrow_mut().as_mut() {
+                    st.foreground_hook = None;
+                }
+            });
+            tracing::info!("stopped watching which app is in front");
+        }
+        _ => {}
+    }
+}
+
+extern "system" fn on_foreground(
+    _hook: HWINEVENTHOOK,
+    _event: u32,
+    hwnd: HWND,
+    _object: i32,
+    _child: i32,
+    _thread: u32,
+    _time: u32,
+) {
+    if hwnd.is_invalid() {
+        return;
+    }
+    emit(PlatformEvent::Foreground {
+        program: crate::desktop::window_program(hwnd),
+    });
 }
 
 /// `WM_SETTINGCHANGE` carries the name of what changed; accent and light/dark
@@ -363,8 +456,14 @@ extern "system" fn window_proc(hwnd: HWND, msg: u32, wparam: WPARAM, lparam: LPA
                 emit(PlatformEvent::ClipboardChanged(Box::new(raw)));
             }
         }
+        WM_WTSSESSION_CHANGE => match wparam.0 {
+            WTS_SESSION_LOCK => emit(PlatformEvent::SessionLocked(true)),
+            WTS_SESSION_UNLOCK => emit(PlatformEvent::SessionLocked(false)),
+            _ => {}
+        },
         WM_APP_COMMAND => run_commands(hwnd),
         WM_CLOSE => {
+            watch_foreground(hwnd, false);
             // SAFETY: destroying our own window on its owning thread.
             let _ = unsafe { DestroyWindow(hwnd) };
         }
@@ -430,6 +529,13 @@ mod tests {
         assert!(changed.from_deskmate);
         assert_eq!(changed.text, None, "own writes aren't read");
         thread.set_clipboard_listener(false);
+
+        // Watching the foreground can be switched on and off (and is undone
+        // when the thread stops).
+        thread.watch_foreground(true);
+        thread.watch_foreground(true);
+        thread.watch_foreground(false);
+        thread.watch_foreground(true);
 
         drop(thread); // must not hang
         assert!(!signal_running_instance(), "window should be gone");

@@ -5,16 +5,16 @@ import { AboutSlint, LineEdit, Palette, ScrollView } from "std-widgets.slint";
 import { Theme, Icons } from "theme.slint";
 import { Body, Card, Chip, DmButton, HotkeyField, Icon, NavItem, PageHeader, SectionTitle, Segmented, Toggle } from "widgets.slint";
 import { ClipboardPopup, ClipRow, Toast } from "popup.slint";
-import { LayoutsPage, LayoutRow, LayoutWindowRow } from "layouts.slint";
-import { StartupPage, StartupRow, StartupChangeRow } from "startup.slint";
+import { LayoutsPage, LayoutRow, LayoutWindowRow, LayoutBox } from "layouts.slint";
+import { StartupPage, StartupRow, StartupChangeRow, StartupRunningRow } from "startup.slint";
 
-export { Theme, ClipboardPopup, ClipRow, Toast, LayoutRow, LayoutWindowRow, StartupRow, StartupChangeRow }
+export { Theme, ClipboardPopup, ClipRow, Toast, LayoutRow, LayoutWindowRow, LayoutBox, StartupRow, StartupChangeRow, StartupRunningRow }
 
 // ---------------------------------------------------------------- tray icon
 
 export component Tray inherits SystemTrayIcon {
     icon: @image-url("../res/deskmate-tray.png");
-    tooltip: "Deskmate";
+    tooltip: root.queue-text != "" ? "Deskmate · paste queue: " + root.queue-text : "Deskmate";
 
     callback open-settings();
     callback quit();
@@ -23,6 +23,9 @@ export component Tray inherits SystemTrayIcon {
 
     in property <bool> clipboard-on: true;
     in property <bool> paused;
+    // "2 of 5 pasted" while a paste queue is running.
+    in property <string> queue-text;
+    callback cancel-queue();
     callback open-clipboard();
     callback pause-clipboard();
     in property <[string]> layout-names;
@@ -33,6 +36,10 @@ export component Tray inherits SystemTrayIcon {
             title: "Clipboard history";
             enabled: root.clipboard-on;
             activated => { root.open-clipboard(); }
+        }
+        if root.queue-text != "": MenuItem {
+            title: "Cancel paste queue (" + root.queue-text + ")";
+            activated => { root.cancel-queue(); }
         }
         MenuItem {
             title: root.paused ? "Resume clipboard recording" : "Pause clipboard for 10 minutes";
@@ -97,10 +104,13 @@ export component SettingsWindow inherits Window {
     in property <string> plain-hotkey;
     in property <string> plain-hotkey-status;
     in property <bool> plain-hotkey-ok: true;
+    in property <string> next-hotkey;
+    in property <string> next-hotkey-error;
     in-out property <int> max-items-index: 1;
     in-out property <int> max-age-index: 0;
     in-out property <int> max-image-index: 1;
     in-out property <bool> secret-rule: true;
+    in-out property <bool> read-picture-text: true;
     in property <string> history-stats;
     in property <string> paused-text;
     in property <[string]> excluded-apps;
@@ -129,6 +139,11 @@ export component SettingsWindow inherits Window {
     in-out property <int> startup-group;
     in-out property <string> startup-search;
     in-out property <bool> startup-show-windows;
+    in property <[StartupRunningRow]> startup-running;
+    in property <bool> startup-measuring;
+    in property <int> startup-suggestion-count;
+    in-out property <bool> startup-track-usage;
+    in property <string> startup-insight-note;
 
     // About
     in property <string> version;
@@ -175,6 +190,9 @@ export component SettingsWindow inherits Window {
     callback startup-restore-all();
     callback startup-show-file(string);
     callback startup-search-web(string);
+    callback startup-switch-off(string);
+    callback startup-never-suggest(string);
+    callback startup-track-usage-changed(bool);
     callback open-data-folder();
     callback open-logs();
     callback open-repository();
@@ -452,6 +470,18 @@ export component SettingsWindow inherits Window {
                                     recorded(k) => { root.hotkey-recorded("plain", k); }
                                 }
                             }
+                            Card {
+                                icon: Icons.clipboard;
+                                title: "Paste several, one at a time";
+                                description: root.next-hotkey-error != "" ? root.next-hotkey-error : "In the history, pick items with Ctrl+Space or Ctrl+click and press Enter to paste the first. This shortcut then pastes each next one. It only works while items are waiting.";
+                                warning: root.next-hotkey-error != "";
+                                HotkeyField {
+                                    label: "Paste next shortcut";
+                                    hotkey: root.next-hotkey;
+                                    ok: root.next-hotkey-error == "";
+                                    recorded(k) => { root.hotkey-recorded("next", k); }
+                                }
+                            }
 
                             SectionTitle {
                                 text: "History";
@@ -541,6 +571,17 @@ export component SettingsWindow inherits Window {
                                             }
                                         }
                                     }
+                                }
+                            }
+
+                            Card {
+                                icon: Icons.image;
+                                title: "Find text in pictures";
+                                description: "Reads the words in copied pictures and screenshots, on this PC, so search finds them. Shift+Enter on a picture pastes its text.";
+                                Toggle {
+                                    label: "Find text in pictures";
+                                    checked <=> root.read-picture-text;
+                                    toggled(on) => { root.history-setting-changed(); }
                                 }
                             }
 
@@ -668,6 +709,11 @@ export component SettingsWindow inherits Window {
                             group <=> root.startup-group;
                             search <=> root.startup-search;
                             show-windows <=> root.startup-show-windows;
+                            running: root.startup-running;
+                            measuring: root.startup-measuring;
+                            suggestion-count: root.startup-suggestion-count;
+                            track-usage <=> root.startup-track-usage;
+                            insight-note: root.startup-insight-note;
                             opened => { root.startup-opened(); }
                             refresh => { root.startup-refresh(); }
                             filter-changed => { root.startup-filter-changed(); }
@@ -677,6 +723,9 @@ export component SettingsWindow inherits Window {
                             restore-all => { root.startup-restore-all(); }
                             show-file(p) => { root.startup-show-file(p); }
                             search-web(id) => { root.startup-search-web(id); }
+                            switch-off(id) => { root.startup-switch-off(id); }
+                            never-suggest(id) => { root.startup-never-suggest(id); }
+                            track-usage-changed(on) => { root.startup-track-usage-changed(on); }
                         }
 
                         // ------------------------------ About

@@ -9,6 +9,7 @@
 pub mod geometry;
 pub mod matching;
 pub mod model;
+pub mod preview;
 pub mod restore;
 pub mod service;
 pub mod store;

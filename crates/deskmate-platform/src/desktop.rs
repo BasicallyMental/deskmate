@@ -323,6 +323,21 @@ fn window_aumid(hwnd: HWND) -> Option<String> {
     }
 }
 
+/// The program behind window `hwnd`: for a Store app's frame, the app inside.
+pub(crate) fn window_program(hwnd: HWND) -> Option<String> {
+    let pid = pid_of(hwnd);
+    if pid == 0 {
+        return None;
+    }
+    let info = ProcessInfo::for_pid(pid);
+    if is_frame_host(&info)
+        && let Some(inner) = hosted_app_pid(hwnd, pid)
+    {
+        return ProcessInfo::for_pid(inner).path.or(info.path);
+    }
+    info.path
+}
+
 /// For a Store app's frame window: the process of the app inside it.
 fn hosted_app_pid(frame: HWND, frame_pid: u32) -> Option<u32> {
     let mut children: Vec<HWND> = Vec::new();

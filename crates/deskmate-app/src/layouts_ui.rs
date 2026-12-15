@@ -6,6 +6,7 @@ use std::collections::HashMap;
 use deskmate_core::fsutil::unix_seconds;
 use deskmate_core::hotkey::{Hotkey, HotkeyAction};
 use deskmate_layouts::model::{Layout, Monitor, ShowState};
+use deskmate_layouts::preview::{self, Frame};
 use deskmate_layouts::{LayoutError, LayoutsEvent, RestoreReport, TitleMatch};
 use deskmate_platform::{desktop, window};
 use slint::winit_030::WinitWindowAccessor;
@@ -13,7 +14,7 @@ use slint::{ComponentHandle, ModelRc, SharedString, VecModel};
 
 use crate::app::{App, with_app};
 use crate::popup;
-use crate::ui::{LayoutRow, LayoutWindowRow, SettingsWindow};
+use crate::ui::{LayoutBox, LayoutRow, LayoutWindowRow, SettingsWindow};
 
 /// Platform hotkey ids for layouts: this plus the layout's position.
 pub(crate) const HOTKEY_ID_FIRST: i32 = 100;
@@ -137,6 +138,7 @@ fn row(layout: &Layout, now: u64, hotkey_problem: Option<&String>) -> LayoutRow 
         }
     };
     let saved = popup::ago((now.saturating_sub(layout.saved_at) * 1000) as i64);
+    let map = preview::map(layout);
     LayoutRow {
         name: layout.name.as_str().into(),
         summary: format!(
@@ -159,6 +161,30 @@ fn row(layout: &Layout, now: u64, hotkey_problem: Option<&String>) -> LayoutRow 
         hotkey_problem: hotkey_problem.cloned().unwrap_or_default().into(),
         launch_missing: layout.launch_missing,
         windows: ModelRc::new(VecModel::from(windows)),
+        map_aspect: map.as_ref().map_or(1.0, |m| m.aspect),
+        map_monitors: ModelRc::new(VecModel::from(
+            map.iter()
+                .flat_map(|m| &m.monitors)
+                .map(|m| layout_box(m.frame, &m.name, m.primary))
+                .collect::<Vec<_>>(),
+        )),
+        map_windows: ModelRc::new(VecModel::from(
+            map.iter()
+                .flat_map(|m| &m.windows)
+                .map(|w| layout_box(w.frame, &w.number.to_string(), false))
+                .collect::<Vec<_>>(),
+        )),
+    }
+}
+
+fn layout_box(f: Frame, label: &str, primary: bool) -> LayoutBox {
+    LayoutBox {
+        x: f.x,
+        y: f.y,
+        w: f.w,
+        h: f.h,
+        label: label.into(),
+        primary,
     }
 }
 

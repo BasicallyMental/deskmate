@@ -11,6 +11,7 @@ pub mod capture;
 pub mod formats;
 pub mod history;
 pub mod image;
+pub mod ocr;
 pub mod secret;
 pub mod service;
 
@@ -22,6 +23,7 @@ use deskmate_core::module::{Module, ModuleContext, ModuleId};
 
 pub use capture::{Kind, PrivacyFlags, Snapshot, SourceApp};
 pub use history::{FullItem, ItemSummary, Retention, Stats};
+pub use ocr::{Ocr, OcrError, SharedOcr, picture_text};
 use service::{Command, Service};
 pub use service::{Config, OnChange, ServiceError};
 
@@ -46,6 +48,7 @@ struct Inner {
     config: Config,
     paused_until: Option<Instant>,
     on_change: OnChange,
+    ocr: Option<SharedOcr>,
 }
 
 impl ClipboardHandle {
@@ -57,8 +60,15 @@ impl ClipboardHandle {
                 config,
                 paused_until: None,
                 on_change: Arc::new(on_change),
+                ocr: None,
             })),
         }
+    }
+
+    /// Sets the text recogniser for pictures; it's used from the next start
+    /// of the feature (call it before the module starts).
+    pub fn set_ocr(&self, ocr: SharedOcr) {
+        self.lock().ocr = Some(ocr);
     }
 
     fn lock(&self) -> MutexGuard<'_, Inner> {
@@ -189,7 +199,12 @@ impl ClipboardHandle {
             .ok_or_else(|| anyhow::anyhow!("the history database isn't available"))?;
         let history = history::History::new(opener.open()?);
         let mut inner = self.lock();
-        let service = Service::spawn(history, inner.config.clone(), inner.on_change.clone())?;
+        let service = Service::spawn(
+            history,
+            inner.config.clone(),
+            inner.on_change.clone(),
+            inner.ocr.clone(),
+        )?;
         inner.service = Some(service);
         Ok(())
     }
@@ -295,6 +310,71 @@ mod tests {
         // History survives a restart.
         let (handle, _module, _) = started(dir.path());
         assert_eq!(handle.stats().unwrap().items, 2);
+    }
+
+    #[test]
+    fn reads_text_in_pictures_in_the_background() {
+        struct FakeOcr(std::sync::atomic::AtomicUsize);
+        impl Ocr for FakeOcr {
+            fn recognize(&self, png: &[u8]) -> Result<String, OcrError> {
+                self.0.fetch_add(1, Ordering::SeqCst);
+                match image::png_size(png) {
+                    Some((40, _)) => Ok("Quarterly report\nTotal 4471".into()),
+                    Some((41, _)) => Ok(String::new()),
+                    _ => Err(OcrError::Failed("unreadable".into())),
+                }
+            }
+        }
+        let picture = |width: u32| Snapshot {
+            png: Some(
+                image::encode_png(&formats::Rgba {
+                    width,
+                    height: 10,
+                    pixels: vec![255; width as usize * 40],
+                })
+                .unwrap(),
+            ),
+            ..Default::default()
+        };
+        let dir = tempfile::tempdir().unwrap();
+        let ocr = Arc::new(FakeOcr(Default::default()));
+        let handle = ClipboardHandle::new(Config::default(), || {});
+        handle.set_ocr(ocr.clone());
+        let mut module = ClipboardModule::new(handle.clone());
+        let (tx, _rx) = crossbeam_channel::unbounded();
+        let ctx = ModuleContext {
+            paths: AppPaths::in_dir(dir.path()),
+            events: tx,
+            database: Some(DatabaseOpener::new(
+                dir.path().join("test.db"),
+                DbKey::from_bytes([3; 32]),
+            )),
+        };
+        module.start(&ctx).unwrap();
+        handle.capture(picture(40));
+        handle.capture(picture(41));
+
+        let deadline = Instant::now() + Duration::from_secs(5);
+        while handle.list("quarterly", false, 10).unwrap().is_empty() {
+            assert!(Instant::now() < deadline, "picture text never arrived");
+            std::thread::sleep(Duration::from_millis(10));
+        }
+        let found = handle.list("4471", false, 10).unwrap();
+        let full = handle.get(found[0].id).unwrap().unwrap();
+        assert_eq!(
+            picture_text(&full.text),
+            Some("Quarterly report\nTotal 4471")
+        );
+
+        // Each picture is read once, even after a restart.
+        while ocr.0.load(Ordering::SeqCst) < 2 {
+            std::thread::sleep(Duration::from_millis(10));
+        }
+        module.stop().unwrap();
+        module.start(&ctx).unwrap();
+        handle.stats().unwrap();
+        std::thread::sleep(Duration::from_millis(100));
+        assert_eq!(ocr.0.load(Ordering::SeqCst), 2);
     }
 
     #[test]

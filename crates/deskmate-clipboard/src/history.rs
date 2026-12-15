@@ -204,6 +204,41 @@ impl History {
         }))
     }
 
+    /// Pictures whose text hasn't been read yet, most recently used first.
+    pub fn needing_ocr(&self, limit: usize) -> rusqlite::Result<Vec<i64>> {
+        let conn = self.db.connection();
+        let mut stmt = conn.prepare_cached(
+            "SELECT id FROM clip_items WHERE kind = 'image' AND ocr_done = 0
+             ORDER BY last_used_at DESC, id DESC LIMIT ?1",
+        )?;
+        stmt.query_map([limit as i64], |r| r.get(0))?.collect()
+    }
+
+    /// The PNG of a picture item.
+    pub fn png(&self, id: i64) -> rusqlite::Result<Option<Vec<u8>>> {
+        self.db
+            .connection()
+            .query_row(
+                "SELECT data FROM clip_formats WHERE item_id = ?1 AND format = ?2",
+                params![id, crate::capture::format::PNG],
+                |r| r.get(0),
+            )
+            .optional()
+    }
+
+    /// Saves the text read from a picture (empty if there was none) after
+    /// its first line ("Image 400 × 100"), where search finds it.
+    pub fn set_ocr_text(&self, id: i64, text: &str) -> rusqlite::Result<bool> {
+        let text = text.trim();
+        Ok(self.db.connection().execute(
+            "UPDATE clip_items
+             SET text = CASE WHEN ?2 = '' THEN text ELSE text || char(10) || ?2 END,
+                 ocr_done = 1
+             WHERE id = ?1 AND kind = 'image' AND ocr_done = 0",
+            params![id, text],
+        )? > 0)
+    }
+
     /// Marks an item as just used (it moves to the top).
     pub fn touch(&self, id: i64, now_ms: i64) -> rusqlite::Result<()> {
         self.db.connection().execute(
@@ -431,6 +466,29 @@ mod tests {
         assert_eq!(h.latest_from(r"C:\Chrome\chrome.exe", 50).unwrap(), None);
         assert!(h.delete(id).unwrap());
         assert!(!h.delete(id).unwrap());
+    }
+
+    #[test]
+    fn text_read_from_pictures_is_searchable() {
+        let mut h = history();
+        let mut pic = item("Image 10 × 10");
+        pic.kind = Kind::Image;
+        pic.formats = vec![(crate::capture::format::PNG.into(), vec![1, 2, 3])];
+        pic.hash = b"pic".to_vec();
+        let id = h.record(&pic, 1).unwrap();
+        h.record(&item("plain words"), 2).unwrap();
+        assert_eq!(h.needing_ocr(10).unwrap(), [id]);
+        assert_eq!(h.png(id).unwrap(), Some(vec![1, 2, 3]));
+        assert!(h.set_ocr_text(id, " Invoice 4471\nTotal due ").unwrap());
+        assert!(!h.set_ocr_text(id, "again").unwrap(), "only once");
+        assert!(h.needing_ocr(10).unwrap().is_empty());
+        let found = h.list("invoice", false, 10).unwrap();
+        assert_eq!(found.len(), 1);
+        assert_eq!(found[0].id, id);
+        assert_eq!(
+            h.get(id).unwrap().unwrap().text,
+            "Image 10 × 10\nInvoice 4471\nTotal due"
+        );
     }
 
     #[test]

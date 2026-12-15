@@ -9,18 +9,26 @@
 //! [`restore_all_in`] switches it all back on. The app calls that before the
 //! Startup feature or "Start at login" is switched off, and the uninstaller
 //! calls it through `Deskmate.exe --restore-startup`.
+//!
+//! It also notices which apps the user brings to the front ([`usage`]),
+//! measures what each startup app costs at sign-in ([`impact`]), and puts the
+//! two together to suggest apps that needn't start with Windows
+//! ([`background`]).
 
 #![forbid(unsafe_code)]
 
+pub mod background;
 pub mod catalog;
 pub mod changes;
+pub mod impact;
 pub mod items;
 pub mod model;
 pub mod queue;
 pub mod store;
 pub mod system;
+pub mod usage;
 
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard};
@@ -29,14 +37,19 @@ use std::thread::JoinHandle;
 use crossbeam_channel::{Receiver, Sender};
 use deskmate_core::module::{Module, ModuleContext, ModuleId};
 use deskmate_core::startup::{FileFacts, RawScan};
+use std::time::Duration;
 
+pub use background::RunningApp;
 pub use catalog::Catalog;
 pub use changes::ChangeError;
+pub use impact::{Cost, ImpactFile, Level};
 pub use model::{Category, Group, ItemState, Launch, ReadOnly, Source, StartupItem, Switch};
 pub use queue::{QueueReport, QueueStart};
 pub use store::Change;
 use store::Store;
 pub use system::{SysError, System};
+pub use usage::LastUsed;
+use usage::UsageTracker;
 
 /// Something the UI should hear about. Delivered on a worker thread.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -47,6 +60,8 @@ pub enum StartupEvent {
     Changed { message: String, failed: bool },
     /// The delayed items for this sign-in have all been started.
     QueueFinished(QueueReport),
+    /// [`StartupHandle::running`] has been measured again.
+    Measured,
 }
 
 pub type OnEvent = Arc<dyn Fn(StartupEvent) + Send + Sync>;
@@ -57,6 +72,7 @@ enum Command {
     Set { id: String, state: ItemState },
     Undo { index: usize },
     RestoreAll,
+    Measure,
 }
 
 #[derive(Default)]
@@ -65,6 +81,16 @@ struct View {
     raw: Option<RawScan>,
     facts: HashMap<String, FileFacts>,
     scanning: bool,
+    running: Vec<RunningApp>,
+    measuring: bool,
+}
+
+/// What Deskmate knows about how an item is used and what it costs.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Insight {
+    pub last_used: LastUsed,
+    /// Average cost at sign-in, and over how many sign-ins.
+    pub impact: Option<(Cost, usize)>,
 }
 
 struct Shared {
@@ -75,6 +101,9 @@ struct Shared {
     /// Lock order: `store` before `view`.
     store: Mutex<Option<Store>>,
     view: Mutex<View>,
+    /// `Some` while usage is being noticed.
+    usage: Mutex<Option<UsageTracker>>,
+    impact: Mutex<ImpactFile>,
 }
 
 impl Shared {
@@ -84,6 +113,14 @@ impl Shared {
 
     fn view(&self) -> MutexGuard<'_, View> {
         self.view.lock().unwrap_or_else(|e| e.into_inner())
+    }
+
+    fn usage(&self) -> MutexGuard<'_, Option<UsageTracker>> {
+        self.usage.lock().unwrap_or_else(|e| e.into_inner())
+    }
+
+    fn impact(&self) -> MutexGuard<'_, ImpactFile> {
+        self.impact.lock().unwrap_or_else(|e| e.into_inner())
     }
 
     fn emit(&self, event: StartupEvent) {
@@ -247,9 +284,84 @@ impl Shared {
         Ok(restored)
     }
 
+    /// Works out which startup apps are running and what they use.
+    fn measure(&self) {
+        if self.view().raw.is_none() {
+            self.scan();
+        }
+        let before = self.system.processes();
+        let start = std::time::Instant::now();
+        self.system.sleep(Duration::from_secs(2));
+        let after = self.system.processes();
+        let elapsed_ms = (start.elapsed().as_millis() as u64).max(1000);
+        let never = self
+            .store()
+            .as_ref()
+            .map(|s| s.state.never_suggest.clone())
+            .unwrap_or_default();
+        let usage = self.usage().as_ref().map(|u| u.file().clone());
+        let impact = self.impact().clone();
+        let items = self.view().items.clone();
+        let mut running = background::running(&background::Inputs {
+            items: &items,
+            before: &before,
+            after: &after,
+            elapsed_ms,
+            usage: usage.as_ref(),
+            impact: &impact,
+            never_suggest: &never,
+            now: self.system.now(),
+        });
+        running.retain(|a| a.exe != self.own_exe);
+        let mut view = self.view();
+        view.running = running;
+        view.measuring = false;
+        drop(view);
+        self.emit(StartupEvent::Measured);
+    }
+
+    /// At sign-in: a minute after Deskmate started, records what each
+    /// program that started with Windows has used so far.
+    fn measure_sign_in(&self, started_at: u64, stop: &AtomicBool) {
+        let until = started_at + impact::MEASURE_AFTER_SECS;
+        while self.system.now() < until {
+            if stop.load(Ordering::Acquire) {
+                return;
+            }
+            self.system.sleep(Duration::from_secs(1));
+        }
+        let samples = self.system.processes();
+        let boot = self.system.boot_time();
+        let signed_in = impact::signed_in_at(&samples, boot, started_at.saturating_sub(120));
+        let mut skip: HashSet<String> = HashSet::from([self.own_exe.clone()]);
+        if let Some(store) = self.store().as_ref() {
+            skip.extend(store.delayed.items.iter().filter_map(|d| d.exe.clone()));
+        }
+        let now = self.system.now();
+        let costs = impact::measure(&samples, signed_in, now, &skip);
+        tracing::info!(
+            programs = costs.len(),
+            seconds_after_sign_in = now.saturating_sub(signed_in),
+            "measured sign-in cost"
+        );
+        let dir = match self.store().as_ref() {
+            Some(s) => s.dir().to_path_buf(),
+            None => return,
+        };
+        let run = impact::ImpactRun {
+            boot,
+            at: now,
+            costs,
+        };
+        if let Err(e) = self.impact().add_and_save(&dir, run) {
+            tracing::warn!(error = %e, "couldn't save sign-in measurements");
+        }
+    }
+
     fn handle(&self, command: Command) {
         match command {
             Command::Scan => self.scan(),
+            Command::Measure => self.measure(),
             Command::Set { id, state } => match self.set(&id, state) {
                 Ok(m) if m.is_empty() => {}
                 Ok(m) => self.changed(m, false),
@@ -319,6 +431,7 @@ pub struct StartupHandle {
     shared: Arc<Shared>,
     worker: Arc<Mutex<Option<Worker>>>,
     dir: Arc<Mutex<Option<PathBuf>>>,
+    track_usage: Arc<AtomicBool>,
 }
 
 impl std::fmt::Debug for StartupHandle {
@@ -344,9 +457,12 @@ impl StartupHandle {
                 on_event: Arc::new(on_event),
                 store: Mutex::new(None),
                 view: Mutex::new(View::default()),
+                usage: Mutex::new(None),
+                impact: Mutex::new(ImpactFile::default()),
             }),
             worker: Arc::new(Mutex::new(None)),
             dir: Arc::new(Mutex::new(None)),
+            track_usage: Arc::new(AtomicBool::new(true)),
         }
     }
 
@@ -370,6 +486,10 @@ impl StartupHandle {
         }
         std::fs::create_dir_all(dir)?;
         *self.shared.store() = Some(Store::load(dir));
+        *self.shared.impact() = ImpactFile::load(dir);
+        if self.track_usage.load(Ordering::Acquire) {
+            *self.shared.usage() = Some(UsageTracker::load(dir, self.shared.system.now()));
+        }
         *self.dir.lock().unwrap_or_else(|e| e.into_inner()) = Some(dir.to_path_buf());
 
         let (tx, rx) = crossbeam_channel::unbounded();
@@ -381,6 +501,15 @@ impl StartupHandle {
                 .name("deskmate-startup".into())
                 .spawn(move || run_worker(shared, rx, stop2))?,
         );
+        if queue == Some(QueueStart::SignIn) {
+            let (shared, stop2) = (self.shared.clone(), stop.clone());
+            let started_at = self.shared.system.now();
+            threads.push(
+                std::thread::Builder::new()
+                    .name("deskmate-startup-impact".into())
+                    .spawn(move || shared.measure_sign_in(started_at, &stop2))?,
+            );
+        }
         if let Some(start) = queue {
             let (shared, stop2) = (self.shared.clone(), stop.clone());
             threads.push(
@@ -411,8 +540,132 @@ impl StartupHandle {
     pub fn stop(&self) {
         let worker = self.worker().take();
         drop(worker);
+        if let Some(mut usage) = self.shared.usage().take()
+            && let Err(e) = usage.save_if_due(self.shared.system.now(), true)
+        {
+            tracing::warn!(error = %e, "couldn't save app usage");
+        }
         *self.shared.store() = None;
         *self.shared.view() = View::default();
+    }
+
+    /// Starts or stops noticing which apps are used. Stopping deletes what
+    /// was recorded.
+    pub fn set_usage_tracking(&self, on: bool) {
+        self.track_usage.store(on, Ordering::Release);
+        let dir = self.dir.lock().unwrap_or_else(|e| e.into_inner()).clone();
+        let mut usage = self.shared.usage();
+        match (on, dir) {
+            (true, Some(dir)) if usage.is_none() && self.is_running() => {
+                *usage = Some(UsageTracker::load(&dir, self.shared.system.now()));
+            }
+            (false, dir) => {
+                *usage = None;
+                if let Some(dir) = dir
+                    && let Err(e) = usage::forget(&dir)
+                {
+                    tracing::warn!(error = %e, "couldn't delete app usage");
+                }
+            }
+            _ => {}
+        }
+    }
+
+    /// Whether usage is being noticed now.
+    pub fn is_tracking_usage(&self) -> bool {
+        self.shared.usage().is_some()
+    }
+
+    /// The app in front changed; `exe` is its program's file name or path.
+    /// Cheap; call it from the thread that hears about it.
+    pub fn foreground(&self, exe: Option<&str>) {
+        let exe = exe.map(|e| e.rsplit(['\\', '/']).next().unwrap_or(e));
+        let now = self.shared.system.now();
+        if let Some(usage) = self.shared.usage().as_mut() {
+            usage.foreground(exe, now);
+            if let Err(e) = usage.save_if_due(now, false) {
+                tracing::warn!(error = %e, "couldn't save app usage");
+            }
+        }
+    }
+
+    /// The session was locked (nothing is being used) or unlocked.
+    pub fn session_locked(&self, locked: bool) {
+        let now = self.shared.system.now();
+        if let Some(usage) = self.shared.usage().as_mut() {
+            usage.pause(now);
+            if locked && let Err(e) = usage.save_if_due(now, true) {
+                tracing::warn!(error = %e, "couldn't save app usage");
+            }
+        }
+    }
+
+    /// Usage and sign-in cost for each item, by id.
+    pub fn insights(&self, items: &[StartupItem]) -> HashMap<String, Insight> {
+        let now = self.shared.system.now();
+        let usage = self.shared.usage();
+        let impact = self.shared.impact();
+        items
+            .iter()
+            .filter_map(|item| {
+                let exe = item.exe()?;
+                Some((
+                    item.id.clone(),
+                    Insight {
+                        last_used: usage
+                            .as_ref()
+                            .map_or(LastUsed::Unknown, |u| u.last_used(&exe, now)),
+                        impact: impact.average(&exe),
+                    },
+                ))
+            })
+            .collect()
+    }
+
+    /// How many sign-ins have been measured.
+    pub fn sign_ins_measured(&self) -> usize {
+        self.shared.impact().runs.len()
+    }
+
+    /// When Deskmate started noticing usage, if it is.
+    pub fn usage_since(&self) -> Option<u64> {
+        self.shared.usage().as_ref().map(|u| u.since())
+    }
+
+    /// Measures the running startup apps again, in the background;
+    /// [`StartupEvent::Measured`] follows.
+    pub fn measure(&self) {
+        if self.is_running() {
+            self.shared.view().measuring = true;
+            self.send(Command::Measure);
+        }
+    }
+
+    pub fn is_measuring(&self) -> bool {
+        self.shared.view().measuring
+    }
+
+    /// Startup apps running at the last [`measure`](Self::measure).
+    pub fn running(&self) -> Vec<RunningApp> {
+        self.shared.view().running.clone()
+    }
+
+    /// Never suggest switching `id` off again.
+    pub fn never_suggest(&self, id: &str) -> Result<(), ChangeError> {
+        let mut guard = self.shared.store();
+        let store = guard.as_mut().ok_or(ChangeError::NotRunning)?;
+        store.state.never_suggest.insert(id.to_string());
+        store
+            .save_state()
+            .map_err(|e| ChangeError::Io(e.to_string()))?;
+        drop(guard);
+        for app in self.shared.view().running.iter_mut() {
+            if app.item_id == id {
+                app.suggestion = None;
+                app.score = 0.0;
+            }
+        }
+        Ok(())
     }
 
     pub fn is_running(&self) -> bool {
@@ -676,6 +929,70 @@ mod tests {
         handle.refresh();
         next(&rx);
         assert_eq!(handle.delayed_count(), 0);
+    }
+
+    #[test]
+    fn usage_sign_in_cost_and_running_apps() {
+        let dir = tempfile::tempdir().unwrap();
+        let sys = Arc::new(FakeSystem::default());
+        *sys.scan.lock().unwrap() = sample_scan();
+        *sys.boot.lock().unwrap() = 1_000_000;
+        *sys.clock.lock().unwrap() = 1_000_600;
+        *sys.processes.lock().unwrap() = vec![
+            crate::impact::tests::sample("explorer.exe", 1_000_500, 900, 1_000_000),
+            crate::impact::tests::sample("discord.exe", 1_000_510, 2_500, 9_000_000),
+            crate::impact::tests::sample("deskmate.exe", 1_000_520, 400, 1_000),
+        ];
+        let (tx, rx) = crossbeam_channel::unbounded();
+        let handle = StartupHandle::new(sys.clone(), "Deskmate.exe", move |e| {
+            let _ = tx.send(e);
+        });
+        handle.start(dir.path(), Some(QueueStart::SignIn)).unwrap();
+        assert!(handle.is_tracking_usage());
+        handle.foreground(Some(
+            r"C:\Users\me\AppData\Local\Discord\app-1.0\Discord.exe",
+        ));
+        handle.session_locked(true);
+
+        // The sign-in measurement is written a (fake) minute later.
+        let impact = dir.path().join(impact::IMPACT_FILE);
+        let deadline = std::time::Instant::now() + Duration::from_secs(5);
+        while !impact.exists() && std::time::Instant::now() < deadline {
+            std::thread::sleep(Duration::from_millis(10));
+        }
+        assert_eq!(handle.sign_ins_measured(), 1);
+        handle.stop();
+        assert!(dir.path().join(usage::USAGE_FILE).exists());
+
+        handle.start(dir.path(), None).unwrap();
+        handle.refresh();
+        assert_eq!(next(&rx), StartupEvent::Scanned);
+        let items = handle.items();
+        let insights = handle.insights(&items);
+        let discord = &insights["reg:user:64:run:Discord"];
+        assert_eq!(discord.last_used, LastUsed::DaysAgo(0));
+        let (cost, runs) = discord.impact.unwrap();
+        assert_eq!((cost.cpu_ms, runs, cost.level()), (2_500, 1, Level::High));
+        assert!(
+            !ImpactFile::load(dir.path()).runs[0]
+                .costs
+                .contains_key("deskmate.exe")
+        );
+
+        handle.measure();
+        assert_eq!(next(&rx), StartupEvent::Measured);
+        let running = handle.running();
+        assert_eq!(running.len(), 1);
+        assert_eq!(running[0].name, "Discord");
+        assert_eq!(running[0].suggestion, None, "used today");
+        handle.never_suggest(&running[0].item_id).unwrap();
+
+        handle.set_usage_tracking(false);
+        assert!(!handle.is_tracking_usage());
+        assert!(!dir.path().join(usage::USAGE_FILE).exists());
+        handle.set_usage_tracking(true);
+        assert!(handle.is_tracking_usage());
+        handle.stop();
     }
 
     #[test]

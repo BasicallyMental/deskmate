@@ -13,6 +13,7 @@ pub mod desktop;
 pub mod dpapi;
 pub mod elevation;
 pub mod file_facts;
+pub mod ocr;
 pub mod platform_thread;
 pub mod process;
 pub mod services;

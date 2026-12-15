@@ -1,14 +1,19 @@
 //! The clipboard worker thread. It owns the history database, so recording
 //! (which can mean encoding a large screenshot) never holds up the UI or the
 //! platform thread. Likely secrets are held here in memory only.
+//!
+//! Text in pictures is read on a second thread (it takes a second or so per
+//! picture), and the result comes back to this worker to be saved.
 
+use std::collections::HashSet;
 use std::thread::JoinHandle;
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
-use crossbeam_channel::{Receiver, RecvTimeoutError, Sender};
+use crossbeam_channel::{Receiver, Sender};
 
 use crate::capture::{self, Decision, NewItem, Rules, Snapshot, SourceApp};
 use crate::history::{FullItem, History, ItemSummary, Retention, Stats};
+use crate::ocr::{OcrError, SharedOcr};
 use crate::secret::{self, SECRET_LIFETIME};
 
 /// When a browser clears the clipboard, its last copy is deleted if it was
@@ -19,6 +24,8 @@ pub const CLEAR_WINDOW: Duration = Duration::from_secs(10 * 60);
 pub struct Config {
     pub rules: Rules,
     pub retention: Retention,
+    /// Read the text in copied pictures.
+    pub ocr: bool,
 }
 
 impl Default for Config {
@@ -29,6 +36,7 @@ impl Default for Config {
                 max_items: 1000,
                 max_age_days: None,
             },
+            ocr: true,
         }
     }
 }
@@ -79,8 +87,32 @@ pub struct Service {
 }
 
 impl Service {
-    pub fn spawn(history: History, config: Config, on_change: OnChange) -> std::io::Result<Self> {
+    pub fn spawn(
+        history: History,
+        config: Config,
+        on_change: OnChange,
+        ocr: Option<SharedOcr>,
+    ) -> std::io::Result<Self> {
         let (tx, rx) = crossbeam_channel::unbounded();
+        let (ocr_jobs, ocr_results) = match ocr {
+            Some(ocr) => {
+                let (job_tx, job_rx) = crossbeam_channel::unbounded::<(i64, Vec<u8>)>();
+                let (result_tx, result_rx) = crossbeam_channel::unbounded();
+                // Ends when the worker drops `job_tx`, after the picture in hand.
+                std::thread::Builder::new()
+                    .name("deskmate-ocr".into())
+                    .spawn(move || {
+                        for (id, png) in job_rx {
+                            let result = ocr.recognize(&png);
+                            if result_tx.send((id, result)).is_err() {
+                                break;
+                            }
+                        }
+                    })?;
+                (Some(job_tx), result_rx)
+            }
+            None => (None, crossbeam_channel::never()),
+        };
         let join = std::thread::Builder::new()
             .name("deskmate-clipboard".into())
             .spawn(move || {
@@ -90,8 +122,11 @@ impl Service {
                     on_change,
                     secrets: Vec::new(),
                     next_secret_id: -1,
+                    ocr_jobs,
+                    ocr_pending: HashSet::new(),
+                    ocr_unavailable: false,
                 }
-                .run(rx)
+                .run(rx, ocr_results)
             })?;
         Ok(Self {
             tx,
@@ -128,7 +163,16 @@ struct Worker {
     on_change: OnChange,
     secrets: Vec<Secret>,
     next_secret_id: i64,
+    /// Pictures to read, for the OCR thread (`None`: no recogniser).
+    ocr_jobs: Option<Sender<(i64, Vec<u8>)>>,
+    ocr_pending: HashSet<i64>,
+    ocr_unavailable: bool,
 }
+
+type OcrResult = (i64, Result<String, OcrError>);
+
+/// Pictures handed to the OCR thread at a time.
+const OCR_BATCH: usize = 20;
 
 pub(crate) fn now_ms() -> i64 {
     SystemTime::now()
@@ -137,7 +181,8 @@ pub(crate) fn now_ms() -> i64 {
 }
 
 impl Worker {
-    fn run(mut self, rx: Receiver<Command>) {
+    fn run(mut self, rx: Receiver<Command>, ocr_results: Receiver<OcrResult>) {
+        self.queue_ocr();
         loop {
             let timeout = self
                 .secrets
@@ -145,10 +190,17 @@ impl Worker {
                 .map(|s| (s.created + SECRET_LIFETIME).saturating_duration_since(Instant::now()))
                 .min()
                 .unwrap_or(Duration::from_secs(3600));
-            match rx.recv_timeout(timeout) {
-                Ok(command) => self.handle(command),
-                Err(RecvTimeoutError::Timeout) => {}
-                Err(RecvTimeoutError::Disconnected) => break,
+            crossbeam_channel::select! {
+                recv(rx) -> command => match command {
+                    Ok(command) => self.handle(command),
+                    Err(_) => break,
+                },
+                recv(ocr_results) -> result => {
+                    if let Ok((id, result)) = result {
+                        self.ocr_done(id, result);
+                    }
+                },
+                default(timeout) => {},
             }
             self.expire_secrets();
         }
@@ -158,6 +210,55 @@ impl Worker {
 
     fn changed(&self) {
         (self.on_change)();
+    }
+
+    /// Hands pictures whose text hasn't been read to the OCR thread.
+    fn queue_ocr(&mut self) {
+        if !self.config.ocr || self.ocr_unavailable || !self.ocr_pending.is_empty() {
+            return;
+        }
+        let Some(jobs) = &self.ocr_jobs else { return };
+        let ids = match self.history.needing_ocr(OCR_BATCH) {
+            Ok(ids) => ids,
+            Err(e) => return tracing::error!("clipboard history: {e}"),
+        };
+        for id in ids {
+            match self.history.png(id) {
+                Ok(Some(png)) => {
+                    if jobs.send((id, png)).is_ok() {
+                        self.ocr_pending.insert(id);
+                    }
+                }
+                // No picture to read: don't ask again.
+                Ok(None) => self.log(self.history.set_ocr_text(id, "")),
+                Err(e) => tracing::error!("clipboard history: {e}"),
+            }
+        }
+    }
+
+    fn ocr_done(&mut self, id: i64, result: Result<String, OcrError>) {
+        self.ocr_pending.remove(&id);
+        match result {
+            Ok(text) => match self.history.set_ocr_text(id, &text) {
+                Ok(true) if !text.trim().is_empty() => {
+                    tracing::debug!(id, chars = text.len(), "read text in a picture");
+                    self.changed();
+                }
+                Ok(_) => {}
+                Err(e) => tracing::error!("clipboard history: {e}"),
+            },
+            Err(OcrError::Failed(e)) => {
+                tracing::debug!(id, "couldn't read text in a picture: {e}");
+                self.log(self.history.set_ocr_text(id, ""));
+            }
+            Err(OcrError::Unavailable(e)) => {
+                tracing::info!("text in pictures won't be read: {e}");
+                self.ocr_unavailable = true;
+                self.ocr_pending.clear();
+                return;
+            }
+        }
+        self.queue_ocr();
     }
 
     fn expire_secrets(&mut self) {
@@ -176,6 +277,7 @@ impl Worker {
             Command::Configure(config) => {
                 self.config = config;
                 self.enforce();
+                self.queue_ocr();
             }
             Command::List {
                 query,
@@ -261,6 +363,9 @@ impl Worker {
                         tracing::debug!(kind = kind.as_str(), bytes = item.size_bytes, "recorded");
                         self.enforce();
                         self.changed();
+                        if kind == crate::capture::Kind::Image {
+                            self.queue_ocr();
+                        }
                     }
                     Err(e) => tracing::error!("couldn't record a clipboard item: {e}"),
                 }

@@ -68,6 +68,11 @@ const MIGRATIONS: &[&str] = &[
         PRIMARY KEY (item_id, format)
     ) WITHOUT ROWID;
     "#,
+    // 3: text read from pictures (OCR) is appended to an image's `text`, so
+    // search finds it; `ocr_done` records that it has been tried.
+    r#"
+    ALTER TABLE clip_items ADD COLUMN ocr_done INTEGER NOT NULL DEFAULT 0;
+    "#,
 ];
 
 #[derive(Debug, thiserror::Error)]
