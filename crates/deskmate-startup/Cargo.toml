@@ -1,0 +1,17 @@
+[package]
+name = "deskmate-startup"
+description = "Startup & Background: startup-source scanners, enable/disable/delay and usage tracking"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+publish.workspace = true
+
+[dependencies]
+deskmate-core.workspace = true
+anyhow.workspace = true
+tracing.workspace = true
+
+[lints]
+workspace = true

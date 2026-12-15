@@ -1,0 +1,12 @@
+# Local cross-builds from Linux use the MinGW target (official releases are built
+# for MSVC in CI). `cargo test --target x86_64-pc-windows-gnu` runs tests under Wine.
+[target.x86_64-pc-windows-gnu]
+linker = "x86_64-w64-mingw32-gcc"
+runner = "wine"
+
+# Windows release builds: link the C runtime statically so there is no VC++ redistributable to install.
+[target.x86_64-pc-windows-msvc]
+rustflags = ["-C", "target-feature=+crt-static"]
+
+[target.aarch64-pc-windows-msvc]
+rustflags = ["-C", "target-feature=+crt-static"]

@@ -1,0 +1,46 @@
+[workspace]
+resolver = "3"
+members = ["crates/*"]
+
+[workspace.package]
+version = "0.1.0"
+edition = "2024"
+rust-version = "1.99"
+license = "MIT"
+repository = "https://github.com/BasicallyMental/deskmate"
+publish = false
+
+[workspace.dependencies]
+deskmate-core = { path = "crates/deskmate-core" }
+deskmate-platform = { path = "crates/deskmate-platform" }
+deskmate-clipboard = { path = "crates/deskmate-clipboard" }
+deskmate-layouts = { path = "crates/deskmate-layouts" }
+deskmate-startup = { path = "crates/deskmate-startup" }
+
+anyhow = "1"
+thiserror = "2"
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+tracing = "0.1"
+tracing-appender = "0.2"
+tracing-subscriber = { version = "0.3", default-features = false, features = ["fmt", "ansi", "smallvec", "std"] }
+crossbeam-channel = "0.5"
+getrandom = "0.4"
+rusqlite = { version = "0.44", features = ["bundled-sqlcipher-vendored-openssl"] }
+tempfile = "3"
+windows = "0.101"
+windows-registry = "0.101"
+
+[workspace.lints.rust]
+unsafe_op_in_unsafe_fn = "deny"
+missing_debug_implementations = "warn"
+
+[workspace.lints.clippy]
+all = { level = "warn", priority = -1 }
+
+[profile.release]
+opt-level = "s"     # small binary; Deskmate is idle most of the time
+lto = "fat"
+codegen-units = 1
+panic = "abort"
+strip = "symbols"

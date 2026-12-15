@@ -1,0 +1,406 @@
+// Deskmate's controls, built on the tokens in theme.slint.
+
+import { Theme, Icons } from "theme.slint";
+
+export component Icon inherits Path {
+    in property <string> data;
+    in property <color> color: Theme.text-secondary;
+    width: 20px;
+    height: 20px;
+    commands: data;
+    viewbox-x: 0;
+    viewbox-y: 0;
+    viewbox-width: 24;
+    viewbox-height: 24;
+    stroke: color;
+    stroke-width: 1.5px;
+    stroke-line-cap: round;
+    fill: transparent;
+    accessible-role: none;
+}
+
+// A titled switch: "On" / "Off" label, then the switch itself.
+export component Toggle inherits Rectangle {
+    in-out property <bool> checked;
+    in property <string> label;
+    callback toggled(bool);
+
+    accessible-role: switch;
+    accessible-checkable: true;
+    accessible-checked: root.checked;
+    accessible-label: root.label;
+    accessible-action-default => { area.clicked(); }
+
+    height: 32px;
+    width: 92px;
+
+    HorizontalLayout {
+        alignment: end;
+        spacing: 12px;
+        Text {
+            text: root.checked ? "On" : "Off";
+            vertical-alignment: center;
+            font-family: Theme.font;
+            font-size: 14px;
+            color: Theme.text-secondary;
+        }
+        track := Rectangle {
+            y: (parent.height - self.height) / 2;
+            width: 40px;
+            height: 20px;
+            border-radius: 10px;
+            background: root.checked ? Theme.accent : transparent;
+            border-width: root.checked ? 0 : 1px;
+            border-color: Theme.text-secondary;
+            animate background { duration: 120ms; }
+
+            // Keyboard focus ring.
+            if focus.has-focus: Rectangle {
+                x: -3px;
+                y: -3px;
+                width: parent.width + 6px;
+                height: parent.height + 6px;
+                border-radius: self.height / 2;
+                border-width: 2px;
+                border-color: Theme.text;
+            }
+
+            knob := Rectangle {
+                width: area.pressed ? 17px : (area.has-hover ? 14px : 12px);
+                height: area.has-hover ? 14px : 12px;
+                border-radius: self.height / 2;
+                x: root.checked ? parent.width - self.width - 4px : 4px;
+                y: (parent.height - self.height) / 2;
+                background: root.checked ? Theme.on-accent : Theme.text-secondary;
+                animate x, width, height { duration: 120ms; easing: ease-out; }
+            }
+        }
+    }
+
+    // The FocusScope comes first so the TouchArea above it gets the clicks.
+    focus := FocusScope {
+        key-pressed(event) => {
+            if (event.text == " " || event.text == "\n") {
+                area.clicked();
+                return accept;
+            }
+            reject
+        }
+    }
+
+    area := TouchArea {
+        mouse-cursor: pointer;
+        clicked => {
+            focus.focus();
+            root.checked = !root.checked;
+            root.toggled(root.checked);
+        }
+    }
+
+}
+
+export component DmButton inherits Rectangle {
+    in property <string> text;
+    in property <bool> primary;
+    callback clicked();
+
+    accessible-role: button;
+    accessible-label: root.text;
+    accessible-action-default => { root.clicked(); }
+
+    height: 32px;
+    min-width: 72px;
+    border-radius: Theme.radius-control;
+    background: root.primary
+        ? (area.pressed ? Theme.accent.darker(10%) : (area.has-hover ? Theme.accent.brighter(8%) : Theme.accent))
+        : (area.pressed ? Theme.subtle-hover : (area.has-hover ? Theme.control-hover : Theme.control));
+    border-width: 1px;
+    border-color: root.primary ? Theme.accent : Theme.stroke-strong;
+
+    HorizontalLayout {
+        padding-left: 14px;
+        padding-right: 14px;
+        Text {
+            text: root.text;
+            vertical-alignment: center;
+            horizontal-alignment: center;
+            font-family: Theme.font;
+            font-size: 14px;
+            color: root.primary ? Theme.on-accent : Theme.text;
+        }
+    }
+
+    // The FocusScope comes first so the TouchArea above it gets the clicks.
+    focus := FocusScope {
+        key-pressed(event) => {
+            if (event.text == " " || event.text == "\n") {
+                root.clicked();
+                return accept;
+            }
+            reject
+        }
+    }
+
+    area := TouchArea {
+        mouse-cursor: pointer;
+        clicked => {
+            focus.focus();
+            root.clicked();
+        }
+    }
+}
+
+// A small rounded label, e.g. "Coming in M2".
+export component Chip inherits Rectangle {
+    in property <string> text;
+    height: 26px;
+    border-radius: 13px;
+    border-width: 1px;
+    border-color: Theme.stroke-strong;
+    HorizontalLayout {
+        padding-left: 12px;
+        padding-right: 12px;
+        Text {
+            text: root.text;
+            vertical-alignment: center;
+            font-family: Theme.font;
+            font-size: 12.5px;
+            color: Theme.text-secondary;
+        }
+    }
+}
+
+// A settings card: icon, title and description on the left, a control on the right.
+export component Card inherits Rectangle {
+    in property <string> icon;
+    in property <string> title;
+    in property <string> description;
+    in property <bool> warning;
+
+    background: Theme.card;
+    border-radius: Theme.radius-card;
+    border-width: 1px;
+    border-color: Theme.stroke;
+    min-height: 68px;
+
+    HorizontalLayout {
+        padding-left: 18px;
+        padding-right: 18px;
+        padding-top: 12px;
+        padding-bottom: 12px;
+        spacing: 16px;
+
+        if root.icon != "": Icon {
+            data: root.icon;
+            y: (parent.height - self.height) / 2;
+            color: Theme.text;
+        }
+        VerticalLayout {
+            alignment: center;
+            spacing: 2px;
+            horizontal-stretch: 1;
+            Text {
+                text: root.title;
+                font-family: Theme.font;
+                font-size: 14px;
+                color: Theme.text;
+                wrap: word-wrap;
+            }
+            if root.description != "": Text {
+                text: root.description;
+                font-family: Theme.font;
+                font-size: 12.5px;
+                color: root.warning ? #e0702b : Theme.text-secondary;
+                wrap: word-wrap;
+            }
+        }
+        VerticalLayout {
+            alignment: center;
+            @children
+        }
+    }
+}
+
+// Breadcrumb pill: ⌂ › Settings › Page
+export component Breadcrumb inherits Rectangle {
+    in property <string> page;
+    height: 34px;
+    width: row.preferred-width;
+    border-radius: Theme.radius-card;
+    border-width: 1px;
+    border-color: Theme.stroke;
+    background: Theme.control;
+    row := HorizontalLayout {
+        padding-left: 12px;
+        padding-right: 14px;
+        spacing: 8px;
+        Icon {
+            data: Icons.home;
+            width: 16px;
+            height: 16px;
+            y: (parent.height - self.height) / 2;
+        }
+        Icon {
+            data: Icons.chevron;
+            width: 12px;
+            height: 12px;
+            y: (parent.height - self.height) / 2;
+            color: Theme.text-tertiary;
+        }
+        Text {
+            text: "Deskmate";
+            vertical-alignment: center;
+            font-family: Theme.font;
+            font-size: 13px;
+            color: Theme.text-secondary;
+        }
+        Icon {
+            data: Icons.chevron;
+            width: 12px;
+            height: 12px;
+            y: (parent.height - self.height) / 2;
+            color: Theme.text-tertiary;
+        }
+        Text {
+            text: root.page;
+            vertical-alignment: center;
+            font-family: Theme.font;
+            font-size: 13px;
+            color: Theme.text;
+        }
+    }
+}
+
+// A sidebar entry. The selected one sits on a raised pill.
+export component NavItem inherits Rectangle {
+    in property <string> icon;
+    in property <string> text;
+    in property <bool> selected;
+    callback clicked();
+
+    accessible-role: list-item;
+    accessible-label: root.text;
+    accessible-item-selectable: true;
+    accessible-item-selected: root.selected;
+    accessible-action-default => { root.clicked(); }
+
+    height: 36px;
+    border-radius: Theme.radius-control + 2px;
+    background: root.selected ? Theme.selected : (area.has-hover ? Theme.subtle-hover : transparent);
+    border-width: root.selected ? 1px : 0;
+    border-color: Theme.stroke;
+    drop-shadow-blur: root.selected && !Theme.dark ? 3px : 0;
+    drop-shadow-offset-y: 1px;
+    drop-shadow-color: #00000014;
+
+    HorizontalLayout {
+        padding-left: 10px;
+        spacing: 12px;
+        Icon {
+            data: root.icon;
+            width: 18px;
+            height: 18px;
+            y: (parent.height - self.height) / 2;
+            color: root.selected ? Theme.accent : Theme.text-secondary;
+        }
+        Text {
+            text: root.text;
+            vertical-alignment: center;
+            font-family: Theme.font;
+            font-size: 14px;
+            color: Theme.text;
+        }
+    }
+
+    area := TouchArea {
+        clicked => { root.clicked(); }
+    }
+}
+
+export component PageHeader inherits VerticalLayout {
+    in property <string> crumb;
+    in property <string> title;
+    in property <string> chip;
+    spacing: 22px;
+    padding-bottom: 6px;
+    Breadcrumb {
+        page: root.crumb;
+    }
+    HorizontalLayout {
+        spacing: 14px;
+        alignment: start;
+        Text {
+            text: root.title;
+            font-family: Theme.font-display;
+            font-size: 30px;
+            font-weight: 600;
+            color: Theme.text;
+            vertical-alignment: center;
+        }
+        if root.chip != "": Chip {
+            text: root.chip;
+            y: (parent.height - self.height) / 2;
+        }
+    }
+}
+
+// A row of mutually exclusive options, e.g. System / Light / Dark.
+export component Segmented inherits Rectangle {
+    in property <[string]> options;
+    in-out property <int> selected;
+    in property <string> label;
+    callback changed(int);
+
+    accessible-role: radio-group;
+    accessible-label: root.label;
+
+    height: 32px;
+    border-radius: Theme.radius-control;
+    background: Theme.subtle-hover;
+    border-width: 1px;
+    border-color: Theme.stroke;
+
+    HorizontalLayout {
+        padding: 2px;
+        spacing: 2px;
+        for option[i] in root.options: Rectangle {
+            accessible-role: radio-button;
+            accessible-label: option;
+            accessible-checkable: true;
+            accessible-checked: i == root.selected;
+            accessible-action-default => { opt-area.clicked(); }
+            min-width: 76px;
+            border-radius: Theme.radius-control - 2px;
+            background: i == root.selected ? Theme.card : (opt-area.has-hover ? Theme.subtle-hover : transparent);
+            border-width: i == root.selected ? 1px : 0;
+            border-color: Theme.stroke-strong;
+            Text {
+                text: option;
+                font-family: Theme.font;
+                font-size: 13px;
+                color: i == root.selected ? Theme.text : Theme.text-secondary;
+            }
+            opt-area := TouchArea {
+                mouse-cursor: pointer;
+                clicked => {
+                    root.selected = i;
+                    root.changed(i);
+                }
+            }
+        }
+    }
+}
+
+export component SectionTitle inherits Text {
+    font-family: Theme.font;
+    font-size: 15px;
+    font-weight: 600;
+    color: Theme.text;
+}
+
+export component Body inherits Text {
+    font-family: Theme.font;
+    font-size: 13.5px;
+    color: Theme.text-secondary;
+    wrap: word-wrap;
+}

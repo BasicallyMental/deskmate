@@ -1,0 +1,41 @@
+# cargo-deny: licence, advisory and source checks for every dependency.
+# Run locally with `cargo deny check`. CI runs it on every push.
+
+[graph]
+targets = ["x86_64-pc-windows-msvc", "aarch64-pc-windows-msvc"]
+
+[advisories]
+version = 2
+yanked = "deny"
+
+[licenses]
+version = 2
+confidence-threshold = 0.9
+# Everything must be compatible with shipping Deskmate under MIT.
+allow = [
+    "MIT",
+    "Apache-2.0",
+    "BSD-2-Clause",
+    "BSD-3-Clause",
+    "BSL-1.0",
+    "CC0-1.0",
+    "Unicode-3.0",
+    "Zlib",
+    # SQLite's public-domain dedication, and libtomcrypt (shipped inside
+    # sqlcipher-src); both are permissive.
+    "blessing",
+    "WTFPL",
+    # Slint is offered as GPL-3.0 OR its Royalty-free licence OR a commercial
+    # licence. Deskmate uses it under the Royalty-free licence, which covers
+    # desktop apps. Condition: the AboutSlint widget is shown on the About page.
+    "LicenseRef-Slint-Royalty-free-2.0",
+]
+
+[bans]
+multiple-versions = "warn"
+wildcards = "deny"
+allow-wildcard-paths = true
+
+[sources]
+unknown-registry = "deny"
+unknown-git = "deny"

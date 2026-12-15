@@ -1,0 +1,17 @@
+[package]
+name = "deskmate-clipboard"
+description = "Clipboard history: listener, encrypted history store, search, OCR and paste engine"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+publish.workspace = true
+
+[dependencies]
+deskmate-core.workspace = true
+anyhow.workspace = true
+tracing.workspace = true
+
+[lints]
+workspace = true
