@@ -11,6 +11,11 @@ use std::time::Instant;
 
 use crossbeam_channel::{Receiver, Sender};
 use deskmate_core::hotkey::Hotkey;
+use windows::Win32::System::DataExchange::{
+    AddClipboardFormatListener, RemoveClipboardFormatListener,
+};
+
+use crate::clipboard::{self, ClipFormat, RawClipboard, WriteOptions};
 use windows::Win32::Foundation::{
     ERROR_CLASS_ALREADY_EXISTS, ERROR_HOTKEY_ALREADY_REGISTERED, HWND, LPARAM, LRESULT, WPARAM,
 };
@@ -20,9 +25,9 @@ use windows::Win32::UI::Input::KeyboardAndMouse::{
 };
 use windows::Win32::UI::WindowsAndMessaging::{
     CreateWindowExW, DefWindowProcW, DestroyWindow, DispatchMessageW, FindWindowW, GetMessageW,
-    MSG, PostMessageW, PostQuitMessage, RegisterClassW, TranslateMessage, WM_APP, WM_CLOSE,
-    WM_DESTROY, WM_DISPLAYCHANGE, WM_HOTKEY, WM_SETTINGCHANGE, WNDCLASSW, WS_EX_TOOLWINDOW,
-    WS_POPUP,
+    MSG, PostMessageW, PostQuitMessage, RegisterClassW, TranslateMessage, WM_APP,
+    WM_CLIPBOARDUPDATE, WM_CLOSE, WM_DESTROY, WM_DISPLAYCHANGE, WM_HOTKEY, WM_SETTINGCHANGE,
+    WNDCLASSW, WS_EX_TOOLWINDOW, WS_POPUP,
 };
 use windows::core::{PCWSTR, w};
 
@@ -33,7 +38,7 @@ const WM_APP_COMMAND: u32 = WM_APP + 1;
 const WM_APP_SHOW: u32 = WM_APP + 2;
 
 /// Events from Windows, delivered on the platform thread.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub enum PlatformEvent {
     /// The hotkey registered with this id was pressed. `pressed_at` is when
     /// Windows delivered it, for measuring how fast Deskmate responds.
@@ -44,6 +49,8 @@ pub enum PlatformEvent {
     SecondInstance,
     /// The Windows accent colour or light/dark setting changed.
     ThemeChanged,
+    /// The clipboard changed (only while the listener is on).
+    ClipboardChanged(Box<RawClipboard>),
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
@@ -64,6 +71,15 @@ enum Command {
     },
     UnregisterHotkey {
         id: i32,
+    },
+    ClipboardListener(bool),
+    WriteClipboard {
+        formats: Vec<ClipFormat>,
+        options: WriteOptions,
+        reply: Sender<anyhow::Result<()>>,
+    },
+    ReadPlainText {
+        reply: Sender<Option<String>>,
     },
 }
 
@@ -137,6 +153,35 @@ impl PlatformThread {
     /// Unregisters the hotkey with `id` (no-op if none).
     pub fn unregister_hotkey(&self, id: i32) {
         let _ = self.send(Command::UnregisterHotkey { id });
+    }
+
+    /// Starts or stops watching the clipboard. While on, every change is read
+    /// and delivered as [`PlatformEvent::ClipboardChanged`].
+    pub fn set_clipboard_listener(&self, on: bool) {
+        let _ = self.send(Command::ClipboardListener(on));
+    }
+
+    /// Replaces the clipboard's contents. Blocks until done.
+    pub fn write_clipboard(
+        &self,
+        formats: Vec<ClipFormat>,
+        options: WriteOptions,
+    ) -> anyhow::Result<()> {
+        let (reply, rx) = crossbeam_channel::bounded(1);
+        self.send(Command::WriteClipboard {
+            formats,
+            options,
+            reply,
+        })?;
+        rx.recv()
+            .map_err(|_| anyhow::anyhow!("the platform thread has stopped"))?
+    }
+
+    /// The plain text on the clipboard now, if any.
+    pub fn read_clipboard_text(&self) -> Option<String> {
+        let (reply, rx) = crossbeam_channel::bounded(1);
+        self.send(Command::ReadPlainText { reply }).ok()?;
+        rx.recv().ok().flatten()
     }
 
     fn send(&self, command: Command) -> Result<(), HotkeyError> {
@@ -262,6 +307,32 @@ fn run_commands(hwnd: HWND) {
                 // SAFETY: as above; failure just means it wasn't registered.
                 let _ = unsafe { UnregisterHotKey(Some(hwnd), id) };
             }
+            Command::ClipboardListener(on) => {
+                // SAFETY: (un)subscribing our own window from its owning thread.
+                // Removing a listener that isn't there just fails harmlessly.
+                let result = unsafe {
+                    if on {
+                        AddClipboardFormatListener(hwnd)
+                    } else {
+                        RemoveClipboardFormatListener(hwnd)
+                    }
+                };
+                match result {
+                    Ok(()) => tracing::info!(on, "clipboard listener changed"),
+                    Err(e) if on => tracing::error!("couldn't watch the clipboard: {e}"),
+                    Err(_) => {}
+                }
+            }
+            Command::WriteClipboard {
+                formats,
+                options,
+                reply,
+            } => {
+                let _ = reply.send(clipboard::write(hwnd, &formats, options));
+            }
+            Command::ReadPlainText { reply } => {
+                let _ = reply.send(clipboard::read_plain_text(hwnd));
+            }
         }
     }
 }
@@ -287,6 +358,11 @@ extern "system" fn window_proc(hwnd: HWND, msg: u32, wparam: WPARAM, lparam: LPA
         WM_DISPLAYCHANGE => emit(PlatformEvent::DisplayChanged),
         WM_APP_SHOW => emit(PlatformEvent::SecondInstance),
         WM_SETTINGCHANGE if is_theme_change(lparam) => emit(PlatformEvent::ThemeChanged),
+        WM_CLIPBOARDUPDATE => {
+            if let Some(raw) = clipboard::read(hwnd) {
+                emit(PlatformEvent::ClipboardChanged(Box::new(raw)));
+            }
+        }
         WM_APP_COMMAND => run_commands(hwnd),
         WM_CLOSE => {
             // SAFETY: destroying our own window on its owning thread.
@@ -332,6 +408,28 @@ mod tests {
             rx.recv_timeout(Duration::from_secs(5)),
             Ok(PlatformEvent::SecondInstance)
         );
+
+        // Clipboard: our own writes are read back but flagged as Deskmate's.
+        thread.set_clipboard_listener(true);
+        thread
+            .write_clipboard(
+                vec![ClipFormat::UnicodeText("Deskmate test ✓".into())],
+                WriteOptions::default(),
+            )
+            .unwrap();
+        assert_eq!(
+            thread.read_clipboard_text().as_deref(),
+            Some("Deskmate test ✓")
+        );
+        let changed = loop {
+            match rx.recv_timeout(Duration::from_secs(5)).unwrap() {
+                PlatformEvent::ClipboardChanged(raw) => break raw,
+                _ => continue,
+            }
+        };
+        assert!(changed.from_deskmate);
+        assert_eq!(changed.text, None, "own writes aren't read");
+        thread.set_clipboard_listener(false);
 
         drop(thread); // must not hang
         assert!(!signal_running_instance(), "window should be gone");

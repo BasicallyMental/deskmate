@@ -8,6 +8,7 @@
 #![deny(clippy::undocumented_unsafe_blocks)]
 
 pub mod autostart;
+pub mod clipboard;
 pub mod dpapi;
 pub mod platform_thread;
 pub mod process;
@@ -15,3 +16,4 @@ pub mod shell;
 pub mod single_instance;
 pub mod theme;
 pub mod win_v;
+pub mod window;

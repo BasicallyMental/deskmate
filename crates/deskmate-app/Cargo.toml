@@ -29,6 +29,8 @@ slint = { version = "1.19", default-features = false, features = [
     "accessibility",
     "compat-1-2",
     "system-tray",
+    # The popup needs focus-lost events and its native window handle.
+    "unstable-winit-030",
 ] }
 
 [build-dependencies]

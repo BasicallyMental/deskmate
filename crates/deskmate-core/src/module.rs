@@ -7,6 +7,7 @@ use crossbeam_channel::Sender;
 
 use crate::events::AppEvent;
 use crate::paths::AppPaths;
+use crate::storage::DatabaseOpener;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord)]
 pub enum ModuleId {
@@ -52,6 +53,8 @@ pub struct ModuleContext {
     pub paths: AppPaths,
     /// Send events to the app (e.g. "show a notification").
     pub events: Sender<AppEvent>,
+    /// The encrypted database, if it could be opened at startup.
+    pub database: Option<DatabaseOpener>,
 }
 
 /// A feature of Deskmate that can be switched on and off at runtime.
@@ -167,6 +170,7 @@ mod tests {
         let ctx = ModuleContext {
             paths: AppPaths::in_dir("/tmp/x"),
             events: tx,
+            database: None,
         };
         let mut host = ModuleHost::new(
             ctx,

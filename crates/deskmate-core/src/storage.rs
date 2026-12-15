@@ -2,7 +2,8 @@
 //! stats. The whole file is encrypted, so full-text search (FTS5) works on the
 //! data without ever writing plaintext to disk.
 
-use std::path::Path;
+use std::path::{Path, PathBuf};
+use std::sync::Arc;
 
 use rusqlite::Connection;
 
@@ -49,6 +50,22 @@ const MIGRATIONS: &[&str] = &[
         app      TEXT    NOT NULL,               -- process path or AppUserModelID
         seconds  INTEGER NOT NULL DEFAULT 0,     -- time in the foreground
         PRIMARY KEY (day, app)
+    ) WITHOUT ROWID;
+    "#,
+    // 2: clipboard formats kept for pasting back, thumbnails and sizes.
+    // (v1's `payload` and `payload_file` columns are unused: every format lives in
+    // `clip_formats`, inside the encrypted database.)
+    r#"
+    ALTER TABLE clip_items ADD COLUMN preview BLOB;                       -- thumbnail PNG (images)
+    ALTER TABLE clip_items ADD COLUMN size_bytes INTEGER NOT NULL DEFAULT 0;
+    ALTER TABLE clip_items ADD COLUMN source_name TEXT;                   -- e.g. "Microsoft Edge"
+    CREATE INDEX clip_items_created ON clip_items (created_at);
+
+    CREATE TABLE clip_formats (
+        item_id  INTEGER NOT NULL REFERENCES clip_items (id) ON DELETE CASCADE,
+        format   TEXT    NOT NULL,                -- 'html', 'rtf', 'png'
+        data     BLOB    NOT NULL,
+        PRIMARY KEY (item_id, format)
     ) WITHOUT ROWID;
     "#,
 ];
@@ -165,6 +182,35 @@ impl Database {
 
     pub fn connection_mut(&mut self) -> &mut Connection {
         &mut self.conn
+    }
+}
+
+/// Opens connections to the database. Each module that stores data opens its
+/// own connection on its own thread (SQLite in WAL mode handles several).
+#[derive(Clone)]
+pub struct DatabaseOpener {
+    path: PathBuf,
+    key: Arc<DbKey>,
+}
+
+impl std::fmt::Debug for DatabaseOpener {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("DatabaseOpener")
+            .field("path", &self.path)
+            .finish_non_exhaustive()
+    }
+}
+
+impl DatabaseOpener {
+    pub fn new(path: PathBuf, key: DbKey) -> Self {
+        Self {
+            path,
+            key: Arc::new(key),
+        }
+    }
+
+    pub fn open(&self) -> Result<Database, StorageError> {
+        Database::open(&self.path, &self.key)
     }
 }
 
