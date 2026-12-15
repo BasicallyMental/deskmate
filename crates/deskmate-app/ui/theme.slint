@@ -1,0 +1,65 @@
+// Deskmate's design tokens. The look: a quiet, Windows 11-style window with the
+// sidebar on the backdrop, content on a raised rounded panel, cards for settings,
+// and the user's Windows accent colour on controls.
+
+import { Palette } from "std-widgets.slint";
+
+export global Theme {
+    // Set from Rust with the Windows accent palette (see deskmate-platform/theme.rs).
+    in property <color> accent-for-light: #005fb8;
+    in property <color> accent-for-dark: #60cdff;
+    in property <color> on-accent-for-light: #ffffff;
+    in property <color> on-accent-for-dark: #000000;
+
+    out property <bool> dark: Palette.color-scheme == ColorScheme.dark;
+    out property <color> accent: dark ? accent-for-dark : accent-for-light;
+    out property <color> on-accent: dark ? on-accent-for-dark : on-accent-for-light;
+
+    // Surfaces, back to front. The backdrop uses the colours Windows shows when
+    // Mica isn't available.
+    out property <color> backdrop: dark ? #202020 : #f3f3f3;
+    out property <color> panel: dark ? #272727 : #f9f9f9;
+    out property <color> card: dark ? #2d2d2d : #ffffff;
+    out property <color> control: dark ? #ffffff0f : #ffffffb3;
+    out property <color> control-hover: dark ? #ffffff17 : #f9f9f980;
+    out property <color> subtle-hover: dark ? #ffffff0f : #0000000a;
+    out property <color> selected: dark ? #ffffff14 : #ffffff;
+
+    // Lines and text.
+    out property <color> stroke: dark ? #ffffff12 : #0000000f;
+    out property <color> stroke-strong: dark ? #ffffff1f : #00000024;
+    out property <color> text: dark ? #ffffff : #1a1a1a;
+    out property <color> text-secondary: dark ? #ffffffa8 : #000000a0;
+    out property <color> text-tertiary: dark ? #ffffff72 : #00000072;
+
+    // Shape and type.
+    out property <length> radius-panel: 10px;
+    out property <length> radius-card: 8px;
+    out property <length> radius-control: 6px;
+    out property <string> font: "Segoe UI Variable Text";
+    out property <string> font-display: "Segoe UI Variable Display";
+}
+
+// 24×24 line icons, drawn as SVG path data so they stay sharp at any scale and
+// take the theme's colours.
+export global Icons {
+    out property <string> general: "M4 7h9 M17 7h3 M15 5v4 M4 17h3 M11 17h9 M9 15v4";
+    out property <string> clipboard: "M9 4h6v3H9z M9 5.5H7a2 2 0 0 0-2 2V19a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V7.5a2 2 0 0 0-2-2h-2 M9 12h6 M9 16h4";
+    out property <string> layouts: "M5 4h14a1 1 0 0 1 1 1v14a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V5a1 1 0 0 1 1-1z M11 4v16 M11 12h9";
+    out property <string> startup: "M12 3v8 M7.5 6.5a7 7 0 1 0 9 0";
+    out property <string> about: "M12 21a9 9 0 1 0 0-18a9 9 0 0 0 0 18z M12 11v5 M12 7.6v.4";
+    out property <string> home: "M4 11l8-7l8 7 M6 9.5V20h12V9.5";
+    out property <string> chevron: "M10 7l5 5l-5 5";
+    out property <string> sign-in: "M14 4h4a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2h-4 M10 16l4-4l-4-4 M14 12H4";
+    out property <string> keyboard: "M4 6h16a1 1 0 0 1 1 1v10a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1V7a1 1 0 0 1 1-1z M7 10v.4 M11 10v.4 M15 10v.4 M8 14h8";
+    out property <string> folder: "M3.5 7.5a2 2 0 0 1 2-2h3.8l2 2h7.2a2 2 0 0 1 2 2v7a2 2 0 0 1-2 2h-13a2 2 0 0 1-2-2z";
+    out property <string> lock: "M7.5 11V8a4.5 4.5 0 0 1 9 0v3 M6 11h12v9H6z M12 14.5v2";
+    out property <string> chip: "M7 7h10v10H7z M10 3v4 M14 3v4 M10 17v4 M14 17v4 M3 10h4 M3 14h4 M17 10h4 M17 14h4";
+    out property <string> code: "M9 8l-4 4l4 4 M15 8l4 4l-4 4";
+    out property <string> search: "M11 18a7 7 0 1 0 0-14a7 7 0 0 0 0 14z M16 16l4 4";
+    out property <string> pin: "M9 4h6l-1 5l3 3H7l3-3z M12 12v8";
+    out property <string> monitor: "M4 5h16v11H4z M9 20h6 M12 16v4";
+    out property <string> clock: "M12 21a9 9 0 1 0 0-18a9 9 0 0 0 0 18z M12 7v5l3 2";
+    out property <string> appearance: "M12 21a9 9 0 1 0 0-18a9 9 0 0 0 0 18z M12 3v18 M12 7h3.5 M12 11h5 M12 15h5 M12 19h2.5";
+    out property <string> shield: "M12 3l7 3v5c0 4.5-3 8.2-7 10c-4-1.8-7-5.5-7-10V6z M9 12l2 2l4-4";
+}

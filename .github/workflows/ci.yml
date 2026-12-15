@@ -1,0 +1,94 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  CARGO_TERM_COLOR: always
+  # OpenSSL (vendored, for SQLCipher) is configured with Perl. Git for Windows'
+  # Perl lacks modules OpenSSL needs, so use Strawberry Perl, which the runner has.
+  OPENSSL_SRC_PERL: C:\Strawberry\perl\bin\perl.exe
+
+jobs:
+  lint-test:
+    name: Lint and test (x64)
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v5
+      - name: Install toolchain from rust-toolchain.toml
+        run: rustup show active-toolchain || rustup toolchain install
+      - uses: Swatinem/rust-cache@v2
+      - name: Formatting
+        run: cargo fmt --all --check
+      - name: Clippy
+        run: cargo clippy --workspace --all-targets --locked -- -D warnings
+      - name: Tests
+        run: cargo test --workspace --locked
+
+  build:
+    name: Release build (${{ matrix.arch }})
+    runs-on: windows-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - arch: x64
+            target: x86_64-pc-windows-msvc
+          - arch: arm64
+            target: aarch64-pc-windows-msvc
+    steps:
+      - uses: actions/checkout@v5
+      - name: Install toolchain and target
+        run: |
+          rustup toolchain install
+          rustup target add ${{ matrix.target }}
+      - uses: Swatinem/rust-cache@v2
+        with:
+          key: ${{ matrix.target }}
+      - name: Build
+        run: cargo build --release --locked --target ${{ matrix.target }} -p deskmate-app -p deskmate-elevated
+      - name: Binary sizes
+        shell: pwsh
+        run: |
+          Get-ChildItem target/${{ matrix.target }}/release/*.exe |
+            ForEach-Object { "{0,-24} {1,8:N1} MB" -f $_.Name, ($_.Length / 1MB) } |
+            Tee-Object -Append -FilePath $env:GITHUB_STEP_SUMMARY
+      - uses: actions/upload-artifact@v4
+        with:
+          name: deskmate-${{ matrix.arch }}
+          path: |
+            target/${{ matrix.target }}/release/Deskmate.exe
+            target/${{ matrix.target }}/release/deskmate-elevated.exe
+          if-no-files-found: error
+
+  arm64-smoke:
+    name: ARM64 binaries start
+    needs: build
+    runs-on: windows-11-arm
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: deskmate-arm64
+      - name: Run the elevated helper natively
+        shell: pwsh
+        run: |
+          $v = ./deskmate-elevated.exe --version
+          if ($LASTEXITCODE -ne 0) { throw "helper failed" }
+          "deskmate-elevated $v runs on ARM64"
+
+  deny:
+    name: Licences and advisories
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - uses: EmbarkStudios/cargo-deny-action@v2

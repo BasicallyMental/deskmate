@@ -1,0 +1,445 @@
+// Deskmate's UI: the tray icon and the main window.
+// Look and feel: theme.slint (tokens, icons) and widgets.slint (controls).
+
+import { AboutSlint, Palette, ScrollView } from "std-widgets.slint";
+import { Theme, Icons } from "theme.slint";
+import { Body, Card, Chip, DmButton, Icon, NavItem, PageHeader, SectionTitle, Segmented, Toggle } from "widgets.slint";
+
+export { Theme }
+
+// ---------------------------------------------------------------- tray icon
+
+export component Tray inherits SystemTrayIcon {
+    icon: @image-url("../res/deskmate-tray.png");
+    tooltip: "Deskmate";
+
+    callback open-settings();
+    callback quit();
+
+    clicked => { root.open-settings(); }
+
+    Menu {
+        MenuItem {
+            title: "Open Deskmate";
+            activated => { root.open-settings(); }
+        }
+        MenuSeparator {}
+        MenuItem {
+            title: "Quit Deskmate";
+            activated => { root.quit(); }
+        }
+    }
+}
+
+// ---------------------------------------------------------------- pages
+
+component ComingSoonPage inherits VerticalLayout {
+    in property <string> title;
+    in property <string> milestone;
+    in property <string> summary;
+    spacing: 8px;
+    PageHeader {
+        crumb: root.title;
+        title: root.title;
+        chip: "Coming in " + root.milestone;
+    }
+    Body {
+        text: root.summary;
+    }
+    Rectangle { height: 8px; }
+    @children
+}
+
+// ---------------------------------------------------------------- main window
+
+export component SettingsWindow inherits Window {
+    title: "Deskmate";
+    icon: @image-url("../res/deskmate-tray.png");
+    background: Theme.backdrop;
+    default-font-family: Theme.font;
+    preferred-width: 980px;
+    preferred-height: 660px;
+    min-width: 760px;
+    min-height: 480px;
+
+    // Which page is showing: 0 General, 1 Clipboard, 2 Layouts, 3 Startup, 4 About.
+    in-out property <int> page: 0;
+
+    // General
+    in-out property <bool> start-at-login;
+    in property <string> start-at-login-note;
+    in-out property <bool> clipboard-enabled;
+    in-out property <bool> layouts-enabled;
+    in-out property <bool> startup-enabled;
+
+    // Clipboard
+    in property <string> popup-hotkey;
+    in property <string> popup-hotkey-status;
+    in property <bool> popup-hotkey-ok;
+
+    // About
+    in property <string> version;
+    in property <string> data-folder;
+    in property <string> storage-info;
+    in property <string> memory-info;
+
+    // Appearance: 0 follow Windows, 1 light, 2 dark.
+    in-out property <int> appearance: 0;
+    changed appearance => { root.apply-appearance(); }
+    init => { root.apply-appearance(); }
+    function apply-appearance() {
+        Palette.color-scheme = root.appearance == 1 ? ColorScheme.light : (root.appearance == 2 ? ColorScheme.dark : ColorScheme.unknown);
+    }
+
+    // Bottom bar
+    in property <string> status-text;
+
+    callback start-at-login-changed(bool);
+    callback module-changed(string, bool);
+    callback appearance-changed(int);
+    callback open-data-folder();
+    callback open-logs();
+    callback open-repository();
+
+    HorizontalLayout {
+        padding-right: 8px;
+        padding-bottom: 8px;
+        padding-top: 4px;
+
+        // ------------------------------------------------ sidebar (on the backdrop)
+        VerticalLayout {
+            width: 248px;
+            padding-left: 10px;
+            padding-right: 10px;
+            padding-top: 10px;
+            padding-bottom: 4px;
+            spacing: 4px;
+            accessible-role: navigation;
+
+            HorizontalLayout {
+                padding-left: 10px;
+                padding-bottom: 14px;
+                spacing: 10px;
+                Image {
+                    source: @image-url("../res/deskmate-tray.png");
+                    width: 22px;
+                    height: 22px;
+                }
+                Text {
+                    text: "Deskmate";
+                    vertical-alignment: center;
+                    font-family: Theme.font-display;
+                    font-size: 15px;
+                    font-weight: 600;
+                    color: Theme.text;
+                }
+            }
+
+            HorizontalLayout {
+                padding-left: 10px;
+                Text {
+                    text: "Settings";
+                    font-size: 12px;
+                    color: Theme.text-tertiary;
+                    height: 26px;
+                    vertical-alignment: center;
+                }
+            }
+            NavItem {
+                icon: Icons.general;
+                text: "General";
+                selected: root.page == 0;
+                clicked => { root.page = 0; }
+            }
+
+            HorizontalLayout {
+                padding-left: 10px;
+                Text {
+                    text: "Features";
+                    font-size: 12px;
+                    color: Theme.text-tertiary;
+                    height: 34px;
+                    vertical-alignment: bottom;
+                }
+            }
+            NavItem {
+                icon: Icons.clipboard;
+                text: "Clipboard";
+                selected: root.page == 1;
+                clicked => { root.page = 1; }
+            }
+            NavItem {
+                icon: Icons.layouts;
+                text: "Layouts";
+                selected: root.page == 2;
+                clicked => { root.page = 2; }
+            }
+            NavItem {
+                icon: Icons.startup;
+                text: "Startup & Background";
+                selected: root.page == 3;
+                clicked => { root.page = 3; }
+            }
+
+            Rectangle { vertical-stretch: 1; }
+
+            Rectangle {
+                height: 1px;
+                background: Theme.stroke;
+            }
+            NavItem {
+                icon: Icons.about;
+                text: "About";
+                selected: root.page == 4;
+                clicked => { root.page = 4; }
+            }
+        }
+
+        // ------------------------------------------------ content panel
+        Rectangle {
+            horizontal-stretch: 1;
+            background: Theme.panel;
+            border-radius: Theme.radius-panel;
+            border-width: 1px;
+            border-color: Theme.stroke;
+            clip: true;
+
+            VerticalLayout {
+                ScrollView {
+                    vertical-stretch: 1;
+                    VerticalLayout {
+                        padding-left: 36px;
+                        padding-right: 36px;
+                        padding-top: 28px;
+                        padding-bottom: 28px;
+                        spacing: 8px;
+                        alignment: start;
+
+                        // ------------------------------ General
+                        if root.page == 0: VerticalLayout {
+                            spacing: 8px;
+                            PageHeader {
+                                crumb: "General";
+                                title: "General";
+                            }
+                            Card {
+                                icon: Icons.sign-in;
+                                title: "Start Deskmate when I sign in";
+                                description: root.start-at-login-note != "" ? root.start-at-login-note : "Deskmate waits in the tray and uses almost no memory while idle.";
+                                warning: root.start-at-login-note != "";
+                                Toggle {
+                                    label: "Start Deskmate when I sign in";
+                                    checked <=> root.start-at-login;
+                                    toggled(on) => { root.start-at-login-changed(on); }
+                                }
+                            }
+                            Card {
+                                icon: Icons.appearance;
+                                title: "Appearance";
+                                description: "Follow Windows, or always use light or dark.";
+                                Segmented {
+                                    label: "Appearance";
+                                    options: ["System", "Light", "Dark"];
+                                    selected <=> root.appearance;
+                                    changed(i) => { root.appearance-changed(i); }
+                                }
+                            }
+
+                            SectionTitle {
+                                text: "Features";
+                                height: 44px;
+                                vertical-alignment: bottom;
+                            }
+                            Body {
+                                text: "Switch off anything you don't use. Switching a feature off undoes any changes it is holding.";
+                                height: 28px;
+                            }
+                            Card {
+                                icon: Icons.clipboard;
+                                title: "Clipboard";
+                                description: "History that survives restarts, search, pinned snippets and plain-text paste.";
+                                Toggle {
+                                    label: "Clipboard";
+                                    checked <=> root.clipboard-enabled;
+                                    toggled(on) => { root.module-changed("clipboard", on); }
+                                }
+                            }
+                            Card {
+                                icon: Icons.layouts;
+                                title: "Layouts";
+                                description: "Save window layouts and put them back when monitors are plugged back in.";
+                                Toggle {
+                                    label: "Layouts";
+                                    checked <=> root.layouts-enabled;
+                                    toggled(on) => { root.module-changed("layouts", on); }
+                                }
+                            }
+                            Card {
+                                icon: Icons.startup;
+                                title: "Startup & Background";
+                                description: "See and control everything that starts with Windows.";
+                                Toggle {
+                                    label: "Startup & Background";
+                                    checked <=> root.startup-enabled;
+                                    toggled(on) => { root.module-changed("startup", on); }
+                                }
+                            }
+                        }
+
+                        // ------------------------------ Clipboard
+                        if root.page == 1: VerticalLayout {
+                            spacing: 8px;
+                            PageHeader {
+                                crumb: "Clipboard";
+                                title: "Clipboard";
+                                chip: "Preview";
+                            }
+                            Card {
+                                icon: Icons.keyboard;
+                                title: "Open clipboard history";
+                                description: root.popup-hotkey-status;
+                                warning: !root.popup-hotkey-ok;
+                                Rectangle {
+                                    height: 32px;
+                                    min-width: 128px;
+                                    border-radius: Theme.radius-control;
+                                    background: Theme.control;
+                                    border-width: 1px;
+                                    border-color: root.popup-hotkey-ok ? Theme.stroke-strong : #e0702b;
+                                    HorizontalLayout {
+                                        padding-left: 12px;
+                                        padding-right: 12px;
+                                        Text {
+                                            text: root.popup-hotkey;
+                                            vertical-alignment: center;
+                                            horizontal-alignment: center;
+                                            font-size: 13.5px;
+                                            color: Theme.text;
+                                        }
+                                    }
+                                }
+                            }
+                            Body {
+                                text: "The history popup arrives in M1. Until then the hotkey opens this page, so you can check it works.";
+                                height: 32px;
+                                vertical-alignment: center;
+                            }
+                        }
+
+                        // ------------------------------ Layouts
+                        if root.page == 2: ComingSoonPage {
+                            title: "Layouts";
+                            milestone: "M2";
+                            summary: "Save how your windows are arranged and put everything back with one hotkey, or automatically when you dock your laptop.";
+                            Card {
+                                icon: Icons.layouts;
+                                title: "Named layouts";
+                                description: "\"Coding\", \"Calls\"… each with its own hotkey.";
+                            }
+                            Card {
+                                icon: Icons.monitor;
+                                title: "Restore when monitors come back";
+                                description: "Fixes windows piling onto one screen after undocking.";
+                            }
+                        }
+
+                        // ------------------------------ Startup
+                        if root.page == 3: ComingSoonPage {
+                            title: "Startup & Background";
+                            milestone: "M3";
+                            summary: "Everything that starts with Windows in one list, explained in plain English, with its cost and how often you actually use it.";
+                            Card {
+                                icon: Icons.search;
+                                title: "Every startup source";
+                                description: "Including the ones Task Manager doesn't show.";
+                            }
+                            Card {
+                                icon: Icons.clock;
+                                title: "Delay instead of disable";
+                                description: "Start items a little after sign-in, in an order you choose.";
+                            }
+                            Card {
+                                icon: Icons.shield;
+                                title: "Safe by design";
+                                description: "Undo for every change, and important items are protected.";
+                            }
+                        }
+
+                        // ------------------------------ About
+                        if root.page == 4: VerticalLayout {
+                            spacing: 8px;
+                            PageHeader {
+                                crumb: "About";
+                                title: "About";
+                                chip: "v" + root.version;
+                            }
+                            Card {
+                                icon: Icons.code;
+                                title: "Deskmate " + root.version;
+                                description: "Open source under the MIT licence.";
+                                DmButton {
+                                    text: "Source code";
+                                    clicked => { root.open-repository(); }
+                                }
+                            }
+                            Card {
+                                icon: Icons.folder;
+                                title: "Data folder";
+                                description: root.data-folder;
+                                HorizontalLayout {
+                                    spacing: 8px;
+                                    DmButton {
+                                        text: "Open";
+                                        clicked => { root.open-data-folder(); }
+                                    }
+                                    DmButton {
+                                        text: "Logs";
+                                        clicked => { root.open-logs(); }
+                                    }
+                                }
+                            }
+                            Card {
+                                icon: Icons.lock;
+                                title: "Storage";
+                                description: root.storage-info;
+                            }
+                            Card {
+                                icon: Icons.chip;
+                                title: "Memory use";
+                                description: root.memory-info;
+                            }
+                            // Required by the Slint Royalty-free licence (see deny.toml).
+                            HorizontalLayout {
+                                alignment: start;
+                                padding-top: 12px;
+                                AboutSlint {
+                                    max-width: 220px;
+                                }
+                            }
+                        }
+                    }
+                }
+
+                // ------------------------------ status bar
+                Rectangle {
+                    height: 34px;
+                    Rectangle {
+                        y: 0;
+                        height: 1px;
+                        background: Theme.stroke;
+                    }
+                    HorizontalLayout {
+                        padding-left: 18px;
+                        padding-right: 18px;
+                        Text {
+                            text: root.status-text;
+                            vertical-alignment: center;
+                            font-size: 12px;
+                            color: Theme.text-secondary;
+                        }
+                    }
+                }
+            }
+        }
+    }
+}

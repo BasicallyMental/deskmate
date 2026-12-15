@@ -10,11 +10,54 @@ One Windows tray app that replaces three things:
 
 Everything stays on your PC: no account, no cloud, no telemetry.
 
-**Status:** early development. Nothing to install yet.
+**Status:** early development (milestone M0, foundation). Nothing to install yet.
 
 - Written in Rust, with [Slint](https://slint.dev) for the interface
 - Supports Windows 11 and Windows 10 22H2
 
+## Building
+
+Deskmate is a Cargo workspace. You need the Rust toolchain pinned in
+`rust-toolchain.toml` (rustup installs it automatically).
+
+**On Windows** (MSVC, as used for releases):
+
+```powershell
+cargo run -p deskmate-app            # debug build, with a console for logs
+cargo build --release -p deskmate-app
+cargo test --workspace
+```
+
+Building the bundled OpenSSL (used by SQLCipher) needs Perl. Git for Windows'
+Perl is missing modules OpenSSL needs, so install Strawberry Perl and point to it:
+`$env:OPENSSL_SRC_PERL = "C:\Strawberry\perl\bin\perl.exe"`.
+
+**On Linux**, for development without a Windows machine:
+
+```sh
+cargo test --workspace                                  # platform-independent tests
+sudo apt install gcc-mingw-w64-x86-64 wine xvfb         # once
+cargo build --target x86_64-pc-windows-gnu -p deskmate-app
+xvfb-run -a cargo test --workspace --target x86_64-pc-windows-gnu   # runs Windows tests under Wine
+```
+
+The MinGW build produces a real `Deskmate.exe` you can copy to a Windows PC to
+try. Official builds come from CI (MSVC, x64 and ARM64).
+
+Logs are in `%LOCALAPPDATA%\Deskmate\logs`. Set `DESKMATE_LOG=debug` for more detail.
+
+## Layout
+
+| Crate | What it does |
+|---|---|
+| `deskmate-app` | The tray icon, the window (`ui/*.slint`), and wiring modules together |
+| `deskmate-core` | Settings, encrypted storage (SQLCipher), hotkeys, logging, the `Module` trait. Platform-independent |
+| `deskmate-platform` | Safe wrappers over Windows APIs. The only crate with `unsafe` code |
+| `deskmate-clipboard`, `deskmate-layouts`, `deskmate-startup` | The three features (skeletons until M1–M3) |
+| `deskmate-elevated` | Small helper run through UAC for the few changes that need admin rights |
+
 ## License
 
-[MIT](LICENSE)
+[MIT](LICENSE). The interface uses Slint under its
+[Royalty-free licence](https://github.com/slint-ui/slint/blob/master/LICENSES/LicenseRef-Slint-Royalty-free-2.0.md),
+which is why the About page shows Slint's attribution.

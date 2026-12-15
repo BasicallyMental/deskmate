@@ -1,0 +1,30 @@
+#include <winver.h>
+
+1 ICON "deskmate.ico"
+1 24 "deskmate.manifest"
+
+VS_VERSION_INFO VERSIONINFO
+FILEVERSION     0,1,0,0
+PRODUCTVERSION  0,1,0,0
+FILEOS          VOS_NT_WINDOWS32
+FILETYPE        VFT_APP
+BEGIN
+    BLOCK "StringFileInfo"
+    BEGIN
+        BLOCK "040904B0"
+        BEGIN
+            VALUE "CompanyName",      "Deskmate contributors"
+            VALUE "FileDescription",  "Deskmate"
+            VALUE "FileVersion",      "0.1.0"
+            VALUE "InternalName",     "Deskmate"
+            VALUE "LegalCopyright",   "MIT License"
+            VALUE "OriginalFilename", "Deskmate.exe"
+            VALUE "ProductName",      "Deskmate"
+            VALUE "ProductVersion",   "0.1.0"
+        END
+    END
+    BLOCK "VarFileInfo"
+    BEGIN
+        VALUE "Translation", 0x409, 1200
+    END
+END
