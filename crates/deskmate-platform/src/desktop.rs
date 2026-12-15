@@ -6,7 +6,6 @@
 //! are moved with `WPF_ASYNCWINDOWPLACEMENT`, which hands the move to the
 //! window's own thread.
 
-use std::cell::Cell;
 use std::collections::HashMap;
 use std::sync::Mutex;
 
@@ -23,8 +22,8 @@ use windows::Win32::Graphics::Gdi::{
     MONITORINFOEXW, MonitorFromRect, MonitorFromWindow,
 };
 use windows::Win32::Storage::EnhancedStorage::PKEY_AppUserModel_ID;
+use windows::Win32::System::Com::CoTaskMemFree;
 use windows::Win32::System::Com::StructuredStorage::{PropVariantClear, PropVariantToStringAlloc};
-use windows::Win32::System::Com::{COINIT_MULTITHREADED, CoInitializeEx, CoTaskMemFree};
 use windows::Win32::UI::HiDpi::{GetDpiForMonitor, MDT_EFFECTIVE_DPI};
 use windows::Win32::UI::Shell::PropertiesSystem::{IPropertyStore, SHGetPropertyStoreForWindow};
 use windows::Win32::UI::WindowsAndMessaging::{
@@ -306,23 +305,10 @@ fn is_app_window(hwnd: HWND) -> bool {
     !SHELL_CLASSES.contains(&class_name(hwnd).as_str())
 }
 
-/// Initialises COM on this thread once (needed for window property stores).
-fn ensure_com() {
-    thread_local!(static DONE: Cell<bool> = const { Cell::new(false) });
-    DONE.with(|done| {
-        if !done.get() {
-            // SAFETY: initialising COM for the calling thread. If it's already
-            // initialised in another mode, COM still works; the result is ignored.
-            let _ = unsafe { CoInitializeEx(None, COINIT_MULTITHREADED) };
-            done.set(true);
-        }
-    });
-}
-
 /// The window's own AppUserModelID, if it sets one (Store apps, and Win32
 /// apps such as browsers with several profiles).
 fn window_aumid(hwnd: HWND) -> Option<String> {
-    ensure_com();
+    crate::startup::ensure_com();
     // SAFETY: standard property-store read; the string Windows allocates is
     // copied and freed, and the PROPVARIANT cleared.
     unsafe {

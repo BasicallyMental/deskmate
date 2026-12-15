@@ -6,8 +6,9 @@ import { Theme, Icons } from "theme.slint";
 import { Body, Card, Chip, DmButton, HotkeyField, Icon, NavItem, PageHeader, SectionTitle, Segmented, Toggle } from "widgets.slint";
 import { ClipboardPopup, ClipRow, Toast } from "popup.slint";
 import { LayoutsPage, LayoutRow, LayoutWindowRow } from "layouts.slint";
+import { StartupPage, StartupRow, StartupChangeRow } from "startup.slint";
 
-export { Theme, ClipboardPopup, ClipRow, Toast, LayoutRow, LayoutWindowRow }
+export { Theme, ClipboardPopup, ClipRow, Toast, LayoutRow, LayoutWindowRow, StartupRow, StartupChangeRow }
 
 // ---------------------------------------------------------------- tray icon
 
@@ -60,23 +61,6 @@ export component Tray inherits SystemTrayIcon {
 }
 
 // ---------------------------------------------------------------- pages
-
-component ComingSoonPage inherits VerticalLayout {
-    in property <string> title;
-    in property <string> milestone;
-    in property <string> summary;
-    spacing: 8px;
-    PageHeader {
-        crumb: root.title;
-        title: root.title;
-        chip: "Coming in " + root.milestone;
-    }
-    Body {
-        text: root.summary;
-    }
-    Rectangle { height: 8px; }
-    @children
-}
 
 // ---------------------------------------------------------------- main window
 
@@ -133,6 +117,19 @@ export component SettingsWindow inherits Window {
     in property <string> auto-restore-note;
     in property <string> monitors-text;
 
+    // Startup
+    in property <[StartupRow]> startup-rows;
+    in property <string> startup-summary;
+    in property <string> startup-status;
+    in property <bool> startup-status-error;
+    in property <bool> startup-scanning;
+    in property <string> startup-banner;
+    in property <int> startup-delayed-count;
+    in property <[StartupChangeRow]> startup-changes;
+    in-out property <int> startup-group;
+    in-out property <string> startup-search;
+    in-out property <bool> startup-show-windows;
+
     // About
     in property <string> version;
     in property <string> data-folder;
@@ -169,6 +166,15 @@ export component SettingsWindow inherits Window {
     callback layout-match-changed(string, int, string);
     callback layout-remove-window(string, int);
     callback auto-restore-changed(bool);
+    callback startup-opened();
+    callback startup-refresh();
+    callback startup-filter-changed();
+    callback startup-state-chosen(string, int);
+    callback startup-category-chosen(string, int);
+    callback startup-undo(int);
+    callback startup-restore-all();
+    callback startup-show-file(string);
+    callback startup-search-web(string);
     callback open-data-folder();
     callback open-logs();
     callback open-repository();
@@ -649,25 +655,28 @@ export component SettingsWindow inherits Window {
                         }
 
                         // ------------------------------ Startup
-                        if root.page == 3: ComingSoonPage {
-                            title: "Startup & Background";
-                            milestone: "M3";
-                            summary: "Everything that starts with Windows in one list, explained in plain English, with its cost and how often you actually use it.";
-                            Card {
-                                icon: Icons.search;
-                                title: "Every startup source";
-                                description: "Including the ones Task Manager doesn't show.";
-                            }
-                            Card {
-                                icon: Icons.clock;
-                                title: "Delay instead of disable";
-                                description: "Start items a little after sign-in, in an order you choose.";
-                            }
-                            Card {
-                                icon: Icons.shield;
-                                title: "Safe by design";
-                                description: "Undo for every change, and important items are protected.";
-                            }
+                        if root.page == 3: StartupPage {
+                            enabled: root.startup-enabled;
+                            rows: root.startup-rows;
+                            summary: root.startup-summary;
+                            status: root.startup-status;
+                            status-error: root.startup-status-error;
+                            scanning: root.startup-scanning;
+                            banner: root.startup-banner;
+                            delayed-count: root.startup-delayed-count;
+                            changes: root.startup-changes;
+                            group <=> root.startup-group;
+                            search <=> root.startup-search;
+                            show-windows <=> root.startup-show-windows;
+                            opened => { root.startup-opened(); }
+                            refresh => { root.startup-refresh(); }
+                            filter-changed => { root.startup-filter-changed(); }
+                            state-chosen(id, i) => { root.startup-state-chosen(id, i); }
+                            category-chosen(id, i) => { root.startup-category-chosen(id, i); }
+                            undo(i) => { root.startup-undo(i); }
+                            restore-all => { root.startup-restore-all(); }
+                            show-file(p) => { root.startup-show-file(p); }
+                            search-web(id) => { root.startup-search-web(id); }
                         }
 
                         // ------------------------------ About

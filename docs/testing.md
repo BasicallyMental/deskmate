@@ -153,6 +153,66 @@ once with it off. The Layouts page says whether Windows' setting is on.
 Positions are kept in `%LOCALAPPDATA%\Deskmate\layouts\monitor-sets.json`
 and saved layouts in `layouts.json` there (readable JSON, fine to back up).
 
+## Startup & Background (M3)
+
+Run this on the Windows 11 PC, then the Windows 10 VM. Have Task Manager's
+**Startup apps** tab and, if you like, Sysinternals Autoruns open to compare.
+
+### The list
+
+1. Open **Startup & Background**. After a few seconds the Apps tab lists
+   the same apps as Task Manager, with the same On/Off states. Note anything
+   missing or extra.
+2. Check that known apps have a plain-English description under **More**
+   (from the catalogue), a publisher and a signature line.
+3. **Tasks** lists scheduled tasks that run at sign-in or boot (Windows' own
+   `\Microsoft` tasks are left out). **Services** lists automatic services;
+   switch on **Windows' own items** to see Microsoft's too. **Other** shows
+   Winlogon values that differ from Windows' defaults and Active Setup
+   entries. Compare with Autoruns' Logon, Scheduled Tasks and Services tabs.
+4. Search for part of a name, a publisher and a folder path.
+
+### Changes and undo
+
+1. Switch a current-user app **Off**. Task Manager shows it Disabled after a
+   refresh. Switch it back **On** in Task Manager, then press **Refresh** in
+   Deskmate: it shows On.
+2. Switch an all-users app (shield icon) **Off**. One UAC prompt appears;
+   approve it. Try again and cancel the prompt: the item stays as it was and
+   the page says the prompt was cancelled.
+3. Switch a Store app (e.g. Spotify, Teams) **Off** and **On**. Task Manager
+   agrees. Then turn one off in Task Manager and check what Deskmate shows.
+   *Open question:* which `State` value Task Manager writes for "disabled"
+   (Deskmate writes 1, "disabled by user"). Please note the value from
+   `HKCU\Software\Classes\Local Settings\Software\Microsoft\Windows\CurrentVersion\AppModel\SystemAppData\<package family>\<task id>`.
+4. Switch a third-party scheduled task off and on (some need the UAC prompt).
+5. **Recent changes** lists each change; **Undo** puts the item back.
+
+### Delay (acceptance test)
+
+1. Delay three apps: one by 30 s, one by 1 min, one by 2 min. Task Manager
+   now shows them Disabled (Deskmate starts them instead). Check that
+   **Start Deskmate when I sign in** is on under General; if it isn't, the
+   Startup page shows a warning.
+2. Sign out and back in. Each app starts after its delay, in order. The log
+   has `started delayed item item=… delay=…`, and an app that was already
+   running is skipped (`delayed item already running`).
+3. **Crash recovery:** sign out and in, then end Deskmate in Task Manager
+   before the 2 min item starts. Start Deskmate from the Start menu: the
+   remaining item starts at its time, and the earlier ones aren't started
+   twice.
+4. **Safety:** with items delayed,
+   - switch **Startup & Background** off under General: every delayed item
+     is switched back on in Windows (Task Manager shows Enabled);
+   - delay them again and switch **Start Deskmate when I sign in** off: the
+     same happens;
+   - delay them again, quit Deskmate and run `Deskmate.exe --restore-startup`
+     from a terminal: the same happens, and it prints how many it restored;
+   - **Restore all delayed items** at the bottom of the page does the same.
+
+Deskmate's delay list is `%LOCALAPPDATA%\Deskmate\startup\delayed-startup.json`
+and the undo history and categories are in `startup.json` there.
+
 ## Win+V takeover
 
 This changes a Windows setting and restarts Explorer, so close any File

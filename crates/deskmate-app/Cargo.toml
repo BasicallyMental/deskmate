@@ -21,6 +21,7 @@ deskmate-layouts.workspace = true
 deskmate-startup.workspace = true
 anyhow.workspace = true
 crossbeam-channel.workspace = true
+serde_json.workspace = true
 tracing.workspace = true
 slint = { version = "1.19", default-features = false, features = [
     "std",

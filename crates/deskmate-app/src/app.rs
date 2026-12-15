@@ -31,14 +31,22 @@ use deskmate_platform::single_instance::SingleInstance;
 use deskmate_platform::theme::{self as win_theme, Rgb};
 use deskmate_platform::win_v;
 use deskmate_platform::{process, shell};
+use deskmate_startup::{QueueStart, StartupHandle, StartupModule, System};
 use slint::{ComponentHandle, ModelRc, SharedString, VecModel};
 
 use crate::desktop::WinDesktop;
 use crate::layouts_ui::{self, LayoutsUi};
 use crate::popup::{self, PAUSE_FOR, Popup};
+use crate::startup_sys::WinSystem;
+use crate::startup_ui::{self, StartupUi};
 use crate::ui::{SettingsWindow, Theme, Toast, Tray};
 
 const REPOSITORY_URL: &str = "https://github.com/BasicallyMental/deskmate";
+
+/// `Deskmate.exe --restore-startup`: switch every delayed startup item back
+/// on in Windows and exit. For the uninstaller, and for anyone who wants to
+/// undo Deskmate's delays without opening it.
+const RESTORE_STARTUP_ARG: &str = "--restore-startup";
 
 /// Platform hotkey ids.
 const HOTKEY_ID_POPUP: i32 = 1;
@@ -53,8 +61,8 @@ const MAX_AGE_DAYS: [Option<u32>; 4] = [None, Some(1), Some(7), Some(30)];
 const MAX_IMAGE_MB: [u32; 3] = [5, 20, 50];
 
 pub(crate) struct App {
-    paths: AppPaths,
-    exe: PathBuf,
+    pub(crate) paths: AppPaths,
+    pub(crate) exe: PathBuf,
     pub(crate) settings: Settings,
     pub(crate) platform: PlatformThread,
     hotkeys: HotkeyRegistry,
@@ -68,6 +76,9 @@ pub(crate) struct App {
     pub(crate) clipboard: ClipboardHandle,
     pub(crate) layouts: LayoutsHandle,
     pub(crate) layouts_ui: LayoutsUi,
+    pub(crate) startup: StartupHandle,
+    pub(crate) startup_system: std::sync::Arc<dyn System>,
+    pub(crate) startup_ui: StartupUi,
     storage_info: String,
     pub(crate) tray: Tray,
     pub(crate) settings_window: Option<SettingsWindow>,
@@ -113,6 +124,10 @@ fn try_run() -> anyhow::Result<()> {
     let paths = AppPaths::for_current_user()?;
     paths.ensure()?;
     let _log_guard = deskmate_core::logging::init(&paths.logs_dir())?;
+
+    if std::env::args().any(|a| a == RESTORE_STARTUP_ARG) {
+        return restore_startup(&paths);
+    }
     tracing::info!(
         version = deskmate_core::VERSION,
         started_by_windows,
@@ -160,6 +175,21 @@ fn try_run() -> anyhow::Result<()> {
     });
 
     let clipboard = ClipboardHandle::new(clipboard_config(&settings), on_history_changed);
+    let startup_system: std::sync::Arc<dyn System> = std::sync::Arc::new(WinSystem::new(&exe));
+    let own_exe = exe
+        .file_name()
+        .map(|n| n.to_string_lossy().into_owned())
+        .unwrap_or_default();
+    let startup = StartupHandle::new(startup_system.clone(), &own_exe, |event| {
+        let _ = slint::invoke_from_event_loop(move || startup_ui::on_event(event));
+    });
+    // At sign-in Deskmate starts the delayed items; started by hand, it
+    // finishes this boot's queue if a crash interrupted it.
+    let queue = if started_by_windows {
+        QueueStart::SignIn
+    } else {
+        QueueStart::Resume
+    };
     let layouts = LayoutsHandle::new(
         std::sync::Arc::new(WinDesktop),
         settings.layouts.auto_restore,
@@ -195,7 +225,7 @@ fn try_run() -> anyhow::Result<()> {
         vec![
             Box::new(ClipboardModule::new(clipboard.clone())),
             Box::new(LayoutsModule::new(layouts.clone())),
-            Box::new(deskmate_startup::StartupModule::new()),
+            Box::new(StartupModule::new(startup.clone(), Some(queue))),
         ],
     );
 
@@ -213,6 +243,9 @@ fn try_run() -> anyhow::Result<()> {
         clipboard,
         layouts,
         layouts_ui: LayoutsUi::default(),
+        startup,
+        startup_system,
+        startup_ui: StartupUi::default(),
         storage_info,
         tray,
         settings_window: None,
@@ -474,6 +507,7 @@ impl App {
         apply_theme(&w.global::<Theme>());
         self.refresh_clipboard_info();
         layouts_ui::refresh(self);
+        startup_ui::refresh(self);
     }
 
     /// One line for the window's status bar.
@@ -566,6 +600,11 @@ fn create_settings_window() -> anyhow::Result<SettingsWindow> {
 
     w.on_start_at_login_changed(|on| {
         with_app(|app| {
+            if !on && !startup_ui::restore_before_switching_off(app, "start at login switched off")
+            {
+                app.refresh_window();
+                return;
+            }
             let result = if on {
                 autostart::enable(&app.exe)
             } else {
@@ -585,6 +624,13 @@ fn create_settings_window() -> anyhow::Result<SettingsWindow> {
             return;
         };
         with_app(|app| {
+            if id == ModuleId::Startup
+                && !on
+                && !startup_ui::restore_before_switching_off(app, "startup feature switched off")
+            {
+                app.refresh_window();
+                return;
+            }
             app.settings.modules.set(id, on);
             app.save_settings();
             if let Err(e) = app.modules.set_enabled(id, on) {
@@ -696,6 +742,7 @@ fn create_settings_window() -> anyhow::Result<SettingsWindow> {
     });
 
     layouts_ui::connect(&w);
+    startup_ui::connect(&w);
 
     w.on_open_data_folder(|| {
         with_app(|app| open_or_log(&app.paths.root().display().to_string()));
@@ -848,6 +895,19 @@ fn on_app_event(event: AppEvent) {
         }
         other => tracing::debug!(?other, "app event"),
     }
+}
+
+/// `--restore-startup`: hands every delayed item back to Windows.
+fn restore_startup(paths: &AppPaths) -> anyhow::Result<()> {
+    let exe = std::env::current_exe()?;
+    let system = WinSystem::new(&exe);
+    let restored = deskmate_startup::restore_all_in(&system, &paths.startup_dir())?;
+    tracing::info!(
+        restored,
+        "restored delayed startup items (--restore-startup)"
+    );
+    println!("Switched {restored} delayed startup item(s) back on.");
+    Ok(())
 }
 
 /// Makes the Run entry match the settings where that's clearly what the user wants:

@@ -958,6 +958,7 @@ dependencies = [
  "deskmate-platform",
  "deskmate-startup",
  "embed-resource",
+ "serde_json",
  "slint",
  "slint-build",
  "tracing",
@@ -998,6 +999,11 @@ dependencies = [
 [[package]]
 name = "deskmate-elevated"
 version = "0.1.0"
+dependencies = [
+ "deskmate-core",
+ "deskmate-platform",
+ "serde_json",
+]
 
 [[package]]
 name = "deskmate-layouts"
@@ -1032,7 +1038,12 @@ name = "deskmate-startup"
 version = "0.1.0"
 dependencies = [
  "anyhow",
+ "crossbeam-channel",
  "deskmate-core",
+ "serde",
+ "serde_json",
+ "tempfile",
+ "thiserror 2.0.21",
  "tracing",
 ]
 

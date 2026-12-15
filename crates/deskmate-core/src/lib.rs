@@ -14,6 +14,7 @@ pub mod logging;
 pub mod module;
 pub mod paths;
 pub mod settings;
+pub mod startup;
 pub mod storage;
 
 /// Deskmate's version, from Cargo.toml.
