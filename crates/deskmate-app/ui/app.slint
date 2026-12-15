@@ -76,6 +76,12 @@ export component SettingsWindow inherits Window {
     in property <string> popup-hotkey;
     in property <string> popup-hotkey-status;
     in property <bool> popup-hotkey-ok;
+    in-out property <bool> replace-win-v;
+    // 0 nothing pending, 1 asking to take Win+V, 2 asking to give it back.
+    in-out property <int> win-v-pending: 0;
+    in property <string> win-v-status;
+    in property <bool> win-v-warning;
+    in property <bool> win-v-busy;
 
     // About
     in property <string> version;
@@ -97,6 +103,7 @@ export component SettingsWindow inherits Window {
     callback start-at-login-changed(bool);
     callback module-changed(string, bool);
     callback appearance-changed(int);
+    callback win-v-confirmed(bool);
     callback open-data-folder();
     callback open-logs();
     callback open-repository();
@@ -315,6 +322,61 @@ export component SettingsWindow inherits Window {
                                             horizontal-alignment: center;
                                             font-size: 13.5px;
                                             color: Theme.text;
+                                        }
+                                    }
+                                }
+                            }
+                            Card {
+                                icon: Icons.clipboard;
+                                title: "Replace Windows clipboard (Win+V)";
+                                description: root.win-v-status != "" ? root.win-v-status : "Open Deskmate's history with Win+V instead of Ctrl+Shift+V.";
+                                warning: root.win-v-warning;
+                                Toggle {
+                                    label: "Replace Windows clipboard (Win+V)";
+                                    checked <=> root.replace-win-v;
+                                    toggled(on) => {
+                                        // Nothing changes until the user confirms below.
+                                        root.replace-win-v = !on;
+                                        if (!root.win-v-busy) {
+                                            root.win-v-pending = on ? 1 : 2;
+                                        }
+                                    }
+                                }
+                            }
+                            if root.win-v-pending != 0: Rectangle {
+                                background: Theme.card;
+                                border-radius: Theme.radius-card;
+                                border-width: 1px;
+                                border-color: Theme.accent;
+                                VerticalLayout {
+                                    padding: 18px;
+                                    spacing: 8px;
+                                    Text {
+                                        text: root.win-v-pending == 1 ? "Explorer needs to restart" : "Give Win+V back to Windows?";
+                                        font-size: 14px;
+                                        font-weight: 600;
+                                        color: Theme.text;
+                                    }
+                                    Body {
+                                        text: root.win-v-pending == 1
+                                            ? "Windows only lets go of Win+V when Explorer starts, so Deskmate will restart it now. The taskbar disappears for a moment and open File Explorer windows close."
+                                            : "Explorer will restart so Windows can use Win+V again. The taskbar disappears for a moment and open File Explorer windows close. Ctrl+Shift+V opens Deskmate straight away.";
+                                    }
+                                    HorizontalLayout {
+                                        alignment: end;
+                                        spacing: 8px;
+                                        padding-top: 6px;
+                                        DmButton {
+                                            text: "Cancel";
+                                            clicked => { root.win-v-pending = 0; }
+                                        }
+                                        DmButton {
+                                            primary: true;
+                                            text: "Restart Explorer";
+                                            clicked => {
+                                                root.win-v-confirmed(root.win-v-pending == 1);
+                                                root.win-v-pending = 0;
+                                            }
                                         }
                                     }
                                 }

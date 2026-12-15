@@ -7,6 +7,7 @@
 
 use std::cell::RefCell;
 use std::thread::JoinHandle;
+use std::time::Instant;
 
 use crossbeam_channel::{Receiver, Sender};
 use deskmate_core::hotkey::Hotkey;
@@ -34,8 +35,9 @@ const WM_APP_SHOW: u32 = WM_APP + 2;
 /// Events from Windows, delivered on the platform thread.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum PlatformEvent {
-    /// The hotkey registered with this id was pressed.
-    Hotkey(i32),
+    /// The hotkey registered with this id was pressed. `pressed_at` is when
+    /// Windows delivered it, for measuring how fast Deskmate responds.
+    Hotkey { id: i32, pressed_at: Instant },
     /// Monitors were added, removed, or changed resolution.
     DisplayChanged,
     /// Another Deskmate.exe was started and asked this one to come forward.
@@ -278,7 +280,10 @@ fn is_theme_change(lparam: LPARAM) -> bool {
 
 extern "system" fn window_proc(hwnd: HWND, msg: u32, wparam: WPARAM, lparam: LPARAM) -> LRESULT {
     match msg {
-        WM_HOTKEY => emit(PlatformEvent::Hotkey(wparam.0 as i32)),
+        WM_HOTKEY => emit(PlatformEvent::Hotkey {
+            id: wparam.0 as i32,
+            pressed_at: Instant::now(),
+        }),
         WM_DISPLAYCHANGE => emit(PlatformEvent::DisplayChanged),
         WM_APP_SHOW => emit(PlatformEvent::SecondInstance),
         WM_SETTINGCHANGE if is_theme_change(lparam) => emit(PlatformEvent::ThemeChanged),

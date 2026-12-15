@@ -7,7 +7,7 @@
 use std::cell::RefCell;
 use std::path::{Path, PathBuf};
 use std::process::ExitCode;
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 use deskmate_core::crypto::DbKey;
 use deskmate_core::events::AppEvent;
@@ -22,6 +22,7 @@ use deskmate_platform::dpapi::Dpapi;
 use deskmate_platform::platform_thread::{self, PlatformEvent, PlatformThread};
 use deskmate_platform::single_instance::SingleInstance;
 use deskmate_platform::theme::{self as win_theme, Rgb};
+use deskmate_platform::win_v;
 use deskmate_platform::{process, shell};
 use slint::ComponentHandle;
 
@@ -47,6 +48,10 @@ struct App {
     platform: PlatformThread,
     hotkeys: HotkeyRegistry,
     popup_hotkey_status: Result<String, String>,
+    /// Result of the last Win+V change: (message, is a warning).
+    win_v_status: Option<(String, bool)>,
+    /// An Explorer restart is in progress.
+    win_v_busy: bool,
     modules: ModuleHost,
     /// Kept open for the modules that will use it from M1 on.
     _database: Option<Database>,
@@ -153,6 +158,8 @@ fn try_run() -> anyhow::Result<()> {
         platform,
         hotkeys: HotkeyRegistry::new(),
         popup_hotkey_status: Ok(String::new()),
+        win_v_status: None,
+        win_v_busy: false,
         modules,
         _database: database,
         storage_info,
@@ -204,10 +211,11 @@ impl App {
             })
             .map(|()| format!("Press {hotkey} anywhere."));
         if self.popup_hotkey_status.is_err() && self.settings.clipboard.replace_win_v {
-            // Expected until Win+V takeover lands in M1: Explorer owns Win+V.
-            self.popup_hotkey_status = Err(format!(
-                "{hotkey} is still owned by Windows. Replacing the Windows clipboard arrives in M1."
-            ));
+            self.popup_hotkey_status = Err(if win_v::is_released() {
+                "Windows still owns Win+V. Sign out and back in, or turn \"Replace Windows clipboard\" off and on again.".into()
+            } else {
+                "Windows owns Win+V. Turn \"Replace Windows clipboard\" off and on again to free it.".into()
+            });
         }
     }
 
@@ -246,6 +254,11 @@ impl App {
         };
         w.set_popup_hotkey_status(status.into());
         w.set_popup_hotkey_ok(ok);
+        w.set_replace_win_v(self.settings.clipboard.replace_win_v);
+        let (win_v_text, win_v_warn) = self.win_v_status.clone().unwrap_or_default();
+        w.set_win_v_status(win_v_text.into());
+        w.set_win_v_warning(win_v_warn);
+        w.set_win_v_busy(self.win_v_busy);
         w.set_version(deskmate_core::VERSION.into());
         w.set_data_folder(self.paths.root().display().to_string().into());
         w.set_storage_info(self.storage_info.clone().into());
@@ -315,6 +328,22 @@ fn open_settings(page: Option<i32>) {
     }
 }
 
+/// M0 spike 3: how long from the key press until the window is up.
+/// `shown_ms` is when `show()` returned; `painted_ms` is the next turn of
+/// the event loop, after winit has drawn the first frame. The target is under
+/// 100 ms on the test PC.
+fn log_hotkey_latency(pressed_at: Instant) {
+    let shown_ms = pressed_at.elapsed().as_secs_f64() * 1000.0;
+    slint::Timer::single_shot(Duration::ZERO, move || {
+        let painted_ms = pressed_at.elapsed().as_secs_f64() * 1000.0;
+        tracing::info!(
+            shown_ms = format_args!("{shown_ms:.1}"),
+            painted_ms = format_args!("{painted_ms:.1}"),
+            "clipboard hotkey latency"
+        );
+    });
+}
+
 fn create_settings_window() -> anyhow::Result<SettingsWindow> {
     let w = SettingsWindow::new()?;
 
@@ -357,6 +386,8 @@ fn create_settings_window() -> anyhow::Result<SettingsWindow> {
         });
     });
 
+    w.on_win_v_confirmed(change_win_v);
+
     w.on_open_data_folder(|| {
         with_app(|app| open_or_log(&app.paths.root().display().to_string()));
     });
@@ -378,14 +409,94 @@ fn create_settings_window() -> anyhow::Result<SettingsWindow> {
     Ok(w)
 }
 
+/// Takes Win+V from Windows (`take == true`) or gives it back, restarting
+/// Explorer on a background thread so the change applies now.
+fn change_win_v(take: bool) {
+    let started = with_app(|app| {
+        if app.win_v_busy {
+            return false;
+        }
+        let changed = if take {
+            win_v::release()
+        } else {
+            win_v::restore()
+        };
+        if let Err(e) = changed {
+            app.win_v_status = Some((format!("Couldn't change the Windows setting: {e}"), true));
+            app.refresh_window();
+            return false;
+        }
+        app.settings.clipboard.replace_win_v = take;
+        app.save_settings();
+        if !take {
+            // Back to Ctrl+Shift+V straight away; Windows gets Win+V after the restart.
+            app.apply_hotkeys();
+        }
+        app.win_v_busy = true;
+        app.win_v_status = Some(("Restarting Explorer…".into(), false));
+        app.refresh_window();
+        true
+    })
+    .unwrap_or(false);
+    if !started {
+        return;
+    }
+    let spawned = std::thread::Builder::new()
+        .name("deskmate-explorer".into())
+        .spawn(move || {
+            let result = win_v::restart_explorer().map_err(|e| e.to_string());
+            let _ = slint::invoke_from_event_loop(move || finish_win_v_change(take, result));
+        });
+    if let Err(e) = spawned {
+        finish_win_v_change(take, Err(e.to_string()));
+    }
+}
+
+fn finish_win_v_change(take: bool, restart: Result<(), String>) {
+    with_app(|app| {
+        app.win_v_busy = false;
+        if take {
+            app.apply_hotkeys();
+            let registered = app.popup_hotkey_status.is_ok();
+            // M0 spike 1: does DisabledHotkeys + RegisterHotKey work on this PC?
+            tracing::info!(
+                registered,
+                explorer_restarted = restart.is_ok(),
+                restart_error = restart.as_ref().err().map_or("", String::as_str),
+                "Win+V takeover result"
+            );
+            app.win_v_status = Some(match (&restart, registered) {
+                (_, true) => ("Win+V now opens Deskmate. Windows' own clipboard history still works from the Settings app.".into(), false),
+                (Err(e), false) => (e.clone(), true),
+                (Ok(()), false) => (
+                    "Explorer restarted but Windows kept Win+V. Please report this; Deskmate will need its fallback method on this PC.".into(),
+                    true,
+                ),
+            });
+        } else {
+            app.win_v_status = Some(match &restart {
+                Ok(()) => ("Win+V is back with Windows.".into(), false),
+                Err(e) => (
+                    format!("Win+V goes back to Windows after you sign out and in. ({e})"),
+                    true,
+                ),
+            });
+        }
+        app.refresh_window();
+    });
+}
+
 fn on_platform_event(event: PlatformEvent) {
     match event {
-        PlatformEvent::Hotkey(HOTKEY_ID_POPUP) => {
-            tracing::info!("clipboard hotkey pressed");
+        PlatformEvent::Hotkey {
+            id: HOTKEY_ID_POPUP,
+            pressed_at,
+        } => {
             // Placeholder until the popup exists (M1).
             open_settings(Some(PAGE_CLIPBOARD));
+            log_hotkey_latency(pressed_at);
         }
-        PlatformEvent::Hotkey(id) => tracing::warn!(id, "unknown hotkey id"),
+        PlatformEvent::Hotkey { id, .. } => tracing::warn!(id, "unknown hotkey id"),
         PlatformEvent::DisplayChanged => tracing::info!("display configuration changed"),
         PlatformEvent::SecondInstance => open_settings(None),
         PlatformEvent::ThemeChanged => {

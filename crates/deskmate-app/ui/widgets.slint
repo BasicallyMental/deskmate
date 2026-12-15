@@ -77,14 +77,7 @@ export component Toggle inherits Rectangle {
         }
     }
 
-    area := TouchArea {
-        mouse-cursor: pointer;
-        clicked => {
-            root.checked = !root.checked;
-            root.toggled(root.checked);
-        }
-    }
-
+    // The FocusScope comes first so the TouchArea above it gets the clicks.
     focus := FocusScope {
         key-pressed(event) => {
             if (event.text == " " || event.text == "\n") {
@@ -92,6 +85,15 @@ export component Toggle inherits Rectangle {
                 return accept;
             }
             reject
+        }
+    }
+
+    area := TouchArea {
+        mouse-cursor: pointer;
+        clicked => {
+            focus.focus();
+            root.checked = !root.checked;
+            root.toggled(root.checked);
         }
     }
 
@@ -128,18 +130,22 @@ export component DmButton inherits Rectangle {
         }
     }
 
-    area := TouchArea {
-        mouse-cursor: pointer;
-        clicked => { root.clicked(); }
-    }
-
-    FocusScope {
+    // The FocusScope comes first so the TouchArea above it gets the clicks.
+    focus := FocusScope {
         key-pressed(event) => {
             if (event.text == " " || event.text == "\n") {
                 root.clicked();
                 return accept;
             }
             reject
+        }
+    }
+
+    area := TouchArea {
+        mouse-cursor: pointer;
+        clicked => {
+            focus.focus();
+            root.clicked();
         }
     }
 }

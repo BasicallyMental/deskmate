@@ -46,6 +46,9 @@ try. Official builds come from CI (MSVC, x64 and ARM64).
 
 Logs are in `%LOCALAPPDATA%\Deskmate\logs`. Set `DESKMATE_LOG=debug` for more detail.
 
+Manual checks on real Windows (measurements, Win+V takeover, the Windows 10
+VM) are described in [docs/testing.md](docs/testing.md).
+
 ## Layout
 
 | Crate | What it does |
