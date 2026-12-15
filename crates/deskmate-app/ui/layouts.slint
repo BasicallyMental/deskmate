@@ -14,6 +14,17 @@ export struct LayoutWindowRow {
     rule: string,
 }
 
+// A monitor or window on a layout's map, as fractions of the map's size.
+export struct LayoutBox {
+    x: float,
+    y: float,
+    w: float,
+    h: float,
+    // A monitor's name, or a window's number in the list.
+    label: string,
+    primary: bool,
+}
+
 export struct LayoutRow {
     name: string,
     summary: string,
@@ -22,6 +33,10 @@ export struct LayoutRow {
     hotkey-problem: string,
     launch-missing: bool,
     windows: [LayoutWindowRow],
+    // The map: width / height, then monitors and window outlines.
+    map-aspect: float,
+    map-monitors: [LayoutBox],
+    map-windows: [LayoutBox],
 }
 
 component Divider inherits Rectangle {
@@ -235,6 +250,47 @@ export component LayoutsPage inherits VerticalLayout {
                     }
                 }
                 Divider { }
+                if layout.map-monitors.length > 0: Rectangle {
+                    height: min(200px, (parent.width - 0px) / max(layout.map-aspect, 0.5));
+                    map := Rectangle {
+                        width: min(parent.width, parent.height * layout.map-aspect);
+                        height: parent.height;
+                        x: (parent.width - self.width) / 2;
+                        for m in layout.map-monitors: Rectangle {
+                            x: m.x * map.width + 2px;
+                            y: m.y * map.height + 2px;
+                            width: m.w * map.width - 4px;
+                            height: m.h * map.height - 4px;
+                            border-radius: 4px;
+                            background: Theme.subtle-hover;
+                            border-width: 1px;
+                            border-color: m.primary ? Theme.stroke-strong : Theme.stroke;
+                            Text {
+                                x: 6px;
+                                y: parent.height - self.height - 4px;
+                                text: m.label;
+                                font-size: 11px;
+                                color: Theme.text-tertiary;
+                            }
+                        }
+                        for win in layout.map-windows: Rectangle {
+                            x: win.x * map.width + 3px;
+                            y: win.y * map.height + 3px;
+                            width: max(10px, win.w * map.width - 6px);
+                            height: max(10px, win.h * map.height - 6px);
+                            border-radius: 3px;
+                            background: Theme.card;
+                            border-width: 1px;
+                            border-color: Theme.accent;
+                            Text {
+                                text: win.label;
+                                font-size: 11px;
+                                font-weight: 600;
+                                color: Theme.accent;
+                            }
+                        }
+                    }
+                }
                 Body {
                     font-size: 12.5px;
                     text: "Windows are matched by app. If an app has several windows, type part of each one's title under \"Title contains\" (or a /regular expression/) so the right one goes to the right place.";
@@ -245,7 +301,7 @@ export component LayoutsPage inherits VerticalLayout {
                         alignment: center;
                         horizontal-stretch: 1;
                         Text {
-                            text: w.app + " · " + w.place;
+                            text: (j + 1) + ". " + w.app + " · " + w.place;
                             font-size: 13px;
                             color: Theme.text;
                             overflow: elide;

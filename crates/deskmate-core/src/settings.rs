@@ -21,6 +21,7 @@ pub struct Settings {
     pub modules: ModuleToggles,
     pub clipboard: ClipboardSettings,
     pub layouts: LayoutSettings,
+    pub startup: StartupSettings,
     /// Light, dark, or follow Windows.
     pub appearance: Appearance,
     /// Opt-in crash reporting. `None` means the user hasn't been asked yet.
@@ -35,6 +36,7 @@ impl Default for Settings {
             modules: ModuleToggles::default(),
             clipboard: ClipboardSettings::default(),
             layouts: LayoutSettings::default(),
+            startup: StartupSettings::default(),
             appearance: Appearance::default(),
             crash_reports: None,
         }
@@ -122,6 +124,9 @@ pub struct ClipboardSettings {
     pub max_image_mb: u32,
     /// Keep "looks like a secret" copies from browsers in memory only and drop them after 30 s.
     pub secret_rule: bool,
+    /// Read the text in copied pictures (on this PC, with Windows' OCR), for
+    /// search and for pasting a picture's text.
+    pub read_picture_text: bool,
     /// Copies from these apps are never recorded. Each entry is an exe name
     /// (`KeePass.exe`), a full path, or a packaged app's AppUserModelID.
     pub excluded_apps: Vec<String>,
@@ -153,6 +158,7 @@ impl Default for ClipboardSettings {
             max_age_days: None,
             max_image_mb: 20,
             secret_rule: true,
+            read_picture_text: true,
             // Password managers' desktop apps normally mark their copies as private
             // (and Deskmate honours that); listing them too is a second safeguard.
             excluded_apps: [
@@ -181,6 +187,21 @@ pub struct LayoutSettings {
 impl Default for LayoutSettings {
     fn default() -> Self {
         Self { auto_restore: true }
+    }
+}
+
+/// Startup & Background settings. The rest lives in the `startup` folder.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(default, rename_all = "camelCase")]
+pub struct StartupSettings {
+    /// Notice which apps the user brings to the front, to tell them which
+    /// startup apps they never use. Kept on this PC only.
+    pub track_usage: bool,
+}
+
+impl Default for StartupSettings {
+    fn default() -> Self {
+        Self { track_usage: true }
     }
 }
 

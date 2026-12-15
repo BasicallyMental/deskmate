@@ -10,7 +10,7 @@ use std::rc::Rc;
 use std::time::{Duration, Instant};
 
 use deskmate_clipboard::capture::format;
-use deskmate_clipboard::{FullItem, ItemSummary, Kind, formats, image};
+use deskmate_clipboard::{FullItem, ItemSummary, Kind, formats, image, picture_text};
 use deskmate_platform::clipboard::{ClipFormat, WriteOptions, names};
 use deskmate_platform::process;
 use deskmate_platform::window::{self, WindowRef};
@@ -40,6 +40,8 @@ pub struct Popup {
     /// The window to paste into: the one in front when the hotkey was pressed.
     target: Option<WindowRef>,
     visible: bool,
+    /// Items picked for the paste queue, in order.
+    picked: Vec<i64>,
 }
 
 impl Popup {
@@ -91,10 +93,39 @@ pub fn create() -> anyhow::Result<Popup> {
         });
     });
     window.on_dismiss(|| with_app(hide).unwrap_or(()));
-    window.on_resume(|| {
+    window.on_notice_clicked(|| {
         with_app(|app| {
-            app.clipboard.pause(None);
-            app.refresh_window();
+            if app.paste_queue.is_some() {
+                crate::paste_queue::cancel(app);
+                refresh(app);
+            } else {
+                app.clipboard.pause(None);
+                app.refresh_window();
+            }
+        });
+    });
+    window.on_toggle_queue(|index| {
+        with_app(|app| {
+            let Some(id) = row_id(app, index).filter(|id| *id > 0) else {
+                return;
+            };
+            if let Some(p) = app.popup.as_mut() {
+                match p.picked.iter().position(|x| *x == id) {
+                    Some(at) => {
+                        p.picked.remove(at);
+                    }
+                    None => p.picked.push(id),
+                }
+            }
+            refresh(app);
+        });
+    });
+    window.on_clear_queue(|| {
+        with_app(|app| {
+            if let Some(p) = app.popup.as_mut() {
+                p.picked.clear();
+            }
+            refresh(app);
         });
     });
     window.on_open_settings(|| {
@@ -117,6 +148,7 @@ pub fn create() -> anyhow::Result<Popup> {
         thumbs: HashMap::new(),
         target: None,
         visible: false,
+        picked: Vec::new(),
     })
 }
 
@@ -217,6 +249,7 @@ pub fn hide(app: &mut App) {
         && p.visible
     {
         p.visible = false;
+        p.picked.clear();
         let _ = p.window.hide();
         // Thumbnails are cheap to rebuild; don't hold them while hidden.
         p.thumbs.clear();
@@ -262,6 +295,11 @@ pub fn refresh(app: &mut App) {
             secret: item.secret,
             has_thumb: thumb.is_some(),
             thumb: thumb.unwrap_or_default(),
+            queue_pos: p
+                .picked
+                .iter()
+                .position(|x| *x == item.id)
+                .map_or(0, |at| at as i32 + 1),
         });
     }
     p.ids = items.iter().map(|i| i.id).collect();
@@ -292,12 +330,18 @@ pub fn refresh(app: &mut App) {
     };
     w.set_empty_title(title.into());
     w.set_empty_text(text.into());
-    w.set_notice(
-        paused_for
-            .map(|d| format!("Recording paused · {} min left", d.as_secs().div_ceil(60)))
-            .unwrap_or_default()
-            .into(),
-    );
+    let (notice, action) = match (&app.paste_queue, paused_for) {
+        (Some(q), _) => (format!("Paste queue · {}", q.progress()), "Cancel"),
+        (None, Some(d)) => (
+            format!("Recording paused · {} min left", d.as_secs().div_ceil(60)),
+            "Resume",
+        ),
+        (None, None) => (String::new(), ""),
+    };
+    w.set_notice(notice.into());
+    w.set_notice_action(action.into());
+    w.set_queued(p.picked.len() as i32);
+    w.set_paste_next_hint(app.settings.clipboard.paste_next_hotkey.to_string().into());
 }
 
 fn to_slint_image(png: &[u8]) -> Option<slint::Image> {
@@ -324,15 +368,24 @@ fn title_for(item: &ItemSummary) -> String {
                 n => format!("{first} and {} more", n - 1),
             }
         }
-        _ => {
-            let flat = item
-                .preview
-                .split_whitespace()
-                .collect::<Vec<_>>()
-                .join(" ");
-            flat.chars().take(200).collect()
+        // "Image 400 × 100 · Quarterly report Total 4471"
+        Kind::Image => {
+            let (size, text) = item.preview.split_once('\n').unwrap_or((&item.preview, ""));
+            let text = flatten(text);
+            if text.is_empty() {
+                size.to_string()
+            } else {
+                format!("{size} · {text}")
+            }
         }
+        _ => flatten(&item.preview),
     }
+}
+
+/// Whitespace collapsed to single spaces, at most 200 characters.
+fn flatten(text: &str) -> String {
+    let flat = text.split_whitespace().collect::<Vec<_>>().join(" ");
+    flat.chars().take(200).collect()
 }
 
 fn meta_for(item: &ItemSummary, now_ms: i64) -> String {
@@ -377,6 +430,12 @@ pub fn clip_formats(item: &FullItem, plain: bool) -> Vec<ClipFormat> {
             }
             out
         }
+        // Shift+Enter on a picture pastes the text read from it.
+        Kind::Image if plain && picture_text(&item.text).is_some() => {
+            vec![ClipFormat::UnicodeText(
+                picture_text(&item.text).unwrap_or_default().to_string(),
+            )]
+        }
         Kind::Image => {
             let Some(png) = item.format(format::PNG) else {
                 return Vec::new();
@@ -403,6 +462,18 @@ pub fn clip_formats(item: &FullItem, plain: bool) -> Vec<ClipFormat> {
 
 /// Pastes the item in row `index` into the window the user came from.
 fn activate(app: &mut App, index: i32, plain: bool) {
+    // Items picked with Ctrl+Space: paste them one at a time.
+    let picked = app
+        .popup
+        .as_mut()
+        .map(|p| std::mem::take(&mut p.picked))
+        .unwrap_or_default();
+    if !picked.is_empty() {
+        let target = app.popup.as_mut().and_then(|p| p.target.take());
+        hide(app);
+        crate::paste_queue::start(app, picked, plain, target);
+        return;
+    }
     let Some(id) = row_id(app, index) else { return };
     let item = match app.clipboard.get(id) {
         Ok(Some(item)) => item,
@@ -569,6 +640,14 @@ mod tests {
             )),
             "one.txt and 2 more"
         );
+        assert_eq!(
+            title_for(&summary(Kind::Image, "Image 4 × 4\nTotal\n4471")),
+            "Image 4 × 4 · Total 4471"
+        );
+        assert_eq!(
+            title_for(&summary(Kind::Image, "Image 4 × 4")),
+            "Image 4 × 4"
+        );
         assert_eq!(ago(10_000), "Just now");
         assert_eq!(ago(5 * 60_000), "5 min ago");
         assert_eq!(ago(3 * 3_600_000), "3 h ago");
@@ -604,5 +683,19 @@ mod tests {
             panic!()
         };
         assert_eq!(formats::parse_hdrop(drop).unwrap().len(), 2);
+
+        // Shift+Enter on a picture pastes its text, if any was read.
+        let mut picture = FullItem {
+            id: 3,
+            kind: Kind::Image,
+            text: "Image 4 × 4\nTotal 4471".into(),
+            formats: vec![],
+        };
+        assert_eq!(
+            clip_formats(&picture, true),
+            vec![ClipFormat::UnicodeText("Total 4471".into())]
+        );
+        picture.text = "Image 4 × 4".into();
+        assert!(clip_formats(&picture, true).is_empty(), "no PNG, no text");
     }
 }

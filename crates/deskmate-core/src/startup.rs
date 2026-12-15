@@ -205,6 +205,22 @@ pub struct FileFacts {
     pub requires_admin: bool,
 }
 
+/// One running process, for measuring what startup apps cost.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct ProcessSample {
+    pub pid: u32,
+    /// The executable's file name, lower case.
+    pub exe: String,
+    /// CPU time used since it started (user and kernel), in milliseconds.
+    pub cpu_ms: u64,
+    /// Bytes read and written since it started.
+    pub io_bytes: u64,
+    /// Memory only this process uses, in bytes.
+    pub memory: u64,
+    /// When it started, as Unix seconds (0 if unknown).
+    pub started: u64,
+}
+
 /// A change only an administrator can make, carried out by
 /// `deskmate-elevated` after one UAC prompt. The helper checks each one.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]

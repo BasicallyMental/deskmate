@@ -230,6 +230,22 @@ pub struct StartupItem {
 }
 
 impl StartupItem {
+    /// Its program's file name, lower case, to match it with running
+    /// processes. For a launcher that starts another program
+    /// (`Update.exe --processStart Discord.exe`) it's the other program.
+    pub fn exe(&self) -> Option<String> {
+        let launched = self.command.as_deref().and_then(|c| {
+            let (program, args) = deskmate_core::startup::split_command(c);
+            let names = crate::items::exe_names(&program, &args);
+            (names.len() > 1).then(|| names.last().cloned()).flatten()
+        });
+        let name = launched.or_else(|| {
+            let path = self.path.as_deref()?;
+            Some(path.rsplit(['\\', '/']).next()?.trim().to_ascii_lowercase())
+        })?;
+        name.ends_with(".exe").then_some(name)
+    }
+
     pub fn can_change(&self) -> bool {
         self.switch.is_some()
     }
@@ -265,6 +281,22 @@ impl StartupItem {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn exe_names_the_program_that_runs() {
+        let mut item = crate::changes::tests::item(
+            "x",
+            deskmate_core::startup::Scope::User,
+            ItemState::Enabled,
+        );
+        assert_eq!(item.exe().as_deref(), Some("x.exe"));
+        item.command = Some(r#""C:\a\Update.exe" --processStart "Discord.exe""#.into());
+        item.path = Some(r"C:\a\Update.exe".into());
+        assert_eq!(item.exe().as_deref(), Some("discord.exe"));
+        item.command = None;
+        item.path = Some(r"C:\a\thing.lnk".into());
+        assert_eq!(item.exe(), None);
+    }
 
     #[test]
     fn labels() {

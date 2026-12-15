@@ -4,9 +4,11 @@
 //!   Windows and started by Deskmate instead) and how far this sign-in's
 //!   queue has got. This is the file that matters for safety: everything in it
 //!   is switched back on by "Restore all delayed items" and by the uninstaller.
-//! - `startup.json`: recent changes (for undo) and categories the user picked.
+//! - `startup.json`: recent changes (for undo), categories the user picked,
+//!   and items never to suggest switching off.
+//! - `usage.json` and `impact.json`: see [`crate::usage`] and [`crate::impact`].
 
-use std::collections::HashMap;
+use std::collections::{BTreeSet, HashMap};
 use std::io;
 use std::path::{Path, PathBuf};
 
@@ -81,6 +83,9 @@ pub struct StateFile {
     pub history: Vec<Change>,
     #[serde(default)]
     pub categories: HashMap<String, Category>,
+    /// Items the user asked Deskmate never to suggest switching off.
+    #[serde(default)]
+    pub never_suggest: BTreeSet<String>,
 }
 
 #[derive(Debug)]
@@ -99,6 +104,10 @@ impl Store {
             delayed: load_file(&dir.join(DELAYED_FILE)).unwrap_or_default(),
             state: load_file(&dir.join(STATE_FILE)).unwrap_or_default(),
         }
+    }
+
+    pub fn dir(&self) -> &Path {
+        &self.dir
     }
 
     pub fn save_delayed(&mut self) -> io::Result<()> {

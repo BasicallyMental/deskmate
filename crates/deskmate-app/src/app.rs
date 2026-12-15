@@ -68,6 +68,8 @@ pub(crate) struct App {
     hotkeys: HotkeyRegistry,
     popup_hotkey_status: Result<String, String>,
     plain_hotkey_status: Result<String, String>,
+    /// Why the "paste next" shortcut was refused, if it was.
+    next_hotkey_error: String,
     /// Result of the last Win+V change: (message, is a warning).
     win_v_status: Option<(String, bool)>,
     /// An Explorer restart is in progress.
@@ -83,6 +85,8 @@ pub(crate) struct App {
     pub(crate) tray: Tray,
     pub(crate) settings_window: Option<SettingsWindow>,
     pub(crate) popup: Option<Popup>,
+    /// A running paste queue.
+    pub(crate) paste_queue: Option<crate::paste_queue::PasteQueue>,
     pub(crate) toast: Option<Toast>,
     pub(crate) toast_timer: slint::Timer,
     /// Refreshes the memory figure while the settings window is open.
@@ -166,6 +170,7 @@ fn try_run() -> anyhow::Result<()> {
         with_app(|app| popup::toggle(app, false, None));
     });
     tray.on_pause_clipboard(|| with_app(toggle_pause).unwrap_or(()));
+    tray.on_cancel_queue(|| with_app(crate::paste_queue::cancel).unwrap_or(()));
     tray.on_restore_layout(|name| {
         with_app(|app| app.layouts.restore(&name));
     });
@@ -175,6 +180,7 @@ fn try_run() -> anyhow::Result<()> {
     });
 
     let clipboard = ClipboardHandle::new(clipboard_config(&settings), on_history_changed);
+    clipboard.set_ocr(std::sync::Arc::new(WinOcr));
     let startup_system: std::sync::Arc<dyn System> = std::sync::Arc::new(WinSystem::new(&exe));
     let own_exe = exe
         .file_name()
@@ -201,8 +207,12 @@ fn try_run() -> anyhow::Result<()> {
     // Clipboard changes go straight to the clipboard worker; everything else
     // to the UI thread.
     let capture = clipboard.clone();
+    let usage = startup.clone();
+    usage.set_usage_tracking(settings.startup.track_usage);
     let platform = PlatformThread::spawn(move |event| match event {
         PlatformEvent::ClipboardChanged(raw) => capture.capture(to_snapshot(*raw)),
+        PlatformEvent::Foreground { program } => usage.foreground(program.as_deref()),
+        PlatformEvent::SessionLocked(locked) => usage.session_locked(locked),
         other => {
             let _ = slint::invoke_from_event_loop(move || on_platform_event(other));
         }
@@ -237,6 +247,7 @@ fn try_run() -> anyhow::Result<()> {
         hotkeys: HotkeyRegistry::new(),
         popup_hotkey_status: Ok(String::new()),
         plain_hotkey_status: Ok(String::new()),
+        next_hotkey_error: String::new(),
         win_v_status: None,
         win_v_busy: false,
         modules,
@@ -250,6 +261,7 @@ fn try_run() -> anyhow::Result<()> {
         tray,
         settings_window: None,
         popup: None,
+        paste_queue: None,
         toast: None,
         toast_timer: slint::Timer::default(),
         memory_timer: slint::Timer::default(),
@@ -262,6 +274,7 @@ fn try_run() -> anyhow::Result<()> {
         let toggles = app.settings.modules.clone();
         app.modules.sync(|id| toggles.is_enabled(id));
         app.sync_clipboard();
+        startup_ui::sync_usage(app);
         layouts_ui::apply_hotkeys(app);
         layouts_ui::refresh(app);
         // Created now (hidden) so the first hotkey press is quick.
@@ -314,6 +327,19 @@ fn to_snapshot(raw: RawClipboard) -> Snapshot {
     }
 }
 
+/// Windows' own OCR, for reading text in copied pictures.
+struct WinOcr;
+
+impl deskmate_clipboard::Ocr for WinOcr {
+    fn recognize(&self, png: &[u8]) -> Result<String, deskmate_clipboard::OcrError> {
+        use deskmate_platform::ocr::{OcrError, recognize_png};
+        recognize_png(png).map_err(|e| match e {
+            OcrError::Unavailable(m) => deskmate_clipboard::OcrError::Unavailable(m),
+            OcrError::Failed(m) => deskmate_clipboard::OcrError::Failed(m),
+        })
+    }
+}
+
 fn clipboard_config(settings: &Settings) -> Config {
     let c = &settings.clipboard;
     Config {
@@ -326,6 +352,7 @@ fn clipboard_config(settings: &Settings) -> Config {
             max_items: c.max_items,
             max_age_days: c.max_age_days,
         },
+        ocr: c.read_picture_text,
     }
 }
 
@@ -482,6 +509,8 @@ impl App {
         let (status, ok) = split_status(&self.plain_hotkey_status);
         w.set_plain_hotkey_status(status.into());
         w.set_plain_hotkey_ok(ok);
+        w.set_next_hotkey(c.paste_next_hotkey.to_string().into());
+        w.set_next_hotkey_error(self.next_hotkey_error.clone().into());
         w.set_replace_win_v(c.replace_win_v);
         let (win_v_text, win_v_warn) = self.win_v_status.clone().unwrap_or_default();
         w.set_win_v_status(win_v_text.into());
@@ -496,6 +525,7 @@ impl App {
         );
         w.set_max_image_index(nearest(&MAX_IMAGE_MB, c.max_image_mb));
         w.set_secret_rule(c.secret_rule);
+        w.set_read_picture_text(c.read_picture_text);
         let apps: Vec<SharedString> = c.excluded_apps.iter().map(SharedString::from).collect();
         w.set_excluded_apps(ModelRc::new(VecModel::from(apps)));
 
@@ -644,6 +674,9 @@ fn create_settings_window() -> anyhow::Result<SettingsWindow> {
             if id == ModuleId::Layouts {
                 layouts_ui::apply_hotkeys(app);
             }
+            if id == ModuleId::Startup {
+                startup_ui::sync_usage(app);
+            }
             app.refresh_window();
         });
     });
@@ -667,11 +700,23 @@ fn create_settings_window() -> anyhow::Result<SettingsWindow> {
             match (which.as_str(), parsed) {
                 ("popup", Ok(Some(k))) => app.settings.clipboard.popup_hotkey = k,
                 ("plain", Ok(k)) => app.settings.clipboard.plain_text_hotkey = k,
+                ("next", Ok(Some(k))) => {
+                    let c = &app.settings.clipboard;
+                    app.next_hotkey_error =
+                        if k == c.effective_popup_hotkey() || Some(k) == c.plain_text_hotkey {
+                            format!("{k} is already used by another Deskmate shortcut.")
+                        } else {
+                            app.settings.clipboard.paste_next_hotkey = k;
+                            String::new()
+                        };
+                }
                 (_, Ok(_)) => return,
                 (which, Err(e)) => {
                     let message = format!("{text} can't be used: {e}. Try another shortcut.");
                     if which == "popup" {
                         app.popup_hotkey_status = Err(message);
+                    } else if which == "next" {
+                        app.next_hotkey_error = message;
                     } else {
                         app.plain_hotkey_status = Err(message);
                     }
@@ -691,17 +736,19 @@ fn create_settings_window() -> anyhow::Result<SettingsWindow> {
                 return;
             };
             let pick = |i: i32, len: usize| usize::try_from(i).unwrap_or(0).min(len - 1);
-            let (items, age, image, secret) = (
+            let (items, age, image, secret, ocr) = (
                 w.get_max_items_index(),
                 w.get_max_age_index(),
                 w.get_max_image_index(),
                 w.get_secret_rule(),
+                w.get_read_picture_text(),
             );
             let c = &mut app.settings.clipboard;
             c.max_items = MAX_ITEMS[pick(items, MAX_ITEMS.len())];
             c.max_age_days = MAX_AGE_DAYS[pick(age, MAX_AGE_DAYS.len())];
             c.max_image_mb = MAX_IMAGE_MB[pick(image, MAX_IMAGE_MB.len())];
             c.secret_rule = secret;
+            c.read_picture_text = ocr;
             app.clipboard_settings_changed();
         });
     });
@@ -857,6 +904,12 @@ fn on_platform_event(event: PlatformEvent) {
         } => {
             with_app(popup::paste_plain_text);
         }
+        PlatformEvent::Hotkey {
+            id: crate::paste_queue::HOTKEY_ID_PASTE_NEXT,
+            ..
+        } => {
+            with_app(crate::paste_queue::hotkey_pressed);
+        }
         PlatformEvent::Hotkey { id, .. } => {
             if !with_app(|app| layouts_ui::hotkey_pressed(app, id)).unwrap_or(false) {
                 tracing::warn!(id, "unknown hotkey id");
@@ -878,7 +931,9 @@ fn on_platform_event(event: PlatformEvent) {
             });
         }
         // Handled on the platform thread (see `try_run`).
-        PlatformEvent::ClipboardChanged(_) => {}
+        PlatformEvent::ClipboardChanged(_)
+        | PlatformEvent::Foreground { .. }
+        | PlatformEvent::SessionLocked(_) => {}
     }
 }
 

@@ -10,7 +10,7 @@ One Windows tray app that replaces three things:
 
 Everything stays on your PC: no account, no cloud, no telemetry.
 
-**Status:** early development. Clipboard history (M1), window layouts (M2) and the Startup manager (M3) are built and waiting for testing on real Windows; there's no release to install yet.
+**Status:** early development. Clipboard history (M1), window layouts (M2), the Startup manager (M3) and the "smart" additions (M4: text in pictures, the paste queue, which startup apps you use and what they cost, and a monitor map in the layout editor) are built and waiting for testing on real Windows; there's no release to install yet.
 
 - Written in Rust, with [Slint](https://slint.dev) for the interface
 - Supports Windows 11 and Windows 10 22H2
@@ -59,9 +59,9 @@ on two monitors, Win+V takeover, the Windows 10 VM) are described in [docs/testi
 | `deskmate-app` | The tray icon, the window (`ui/*.slint`), and wiring modules together |
 | `deskmate-core` | Settings, encrypted storage (SQLCipher), hotkeys, logging, the `Module` trait. Platform-independent |
 | `deskmate-platform` | Safe wrappers over Windows APIs. The only crate with `unsafe` code |
-| `deskmate-clipboard` | Clipboard history: deciding what to keep, the secret rule, the encrypted history, retention |
-| `deskmate-layouts` | Window layouts: matching windows, placing them on the monitors connected now, saved layouts, restoring when monitors change |
-| `deskmate-startup` | Startup & Background: turning scans into plain-English items, the catalogue of common apps (`data/catalog.json`), on/off/delay, undo, and starting delayed items after sign-in |
+| `deskmate-clipboard` | Clipboard history: deciding what to keep, the secret rule, the encrypted history, retention, reading text in pictures |
+| `deskmate-layouts` | Window layouts: matching windows, placing them on the monitors connected now, saved layouts, restoring when monitors change, the editor's monitor map |
+| `deskmate-startup` | Startup & Background: turning scans into plain-English items, the catalogue of common apps (`data/catalog.json`), on/off/delay, undo, starting delayed items after sign-in, which apps you use, what each costs at sign-in, and suggestions |
 | `deskmate-elevated` | Small helper run through UAC for the few changes that need admin rights (all-users startup entries, scheduled tasks). Accepts only a fixed, validated set of changes |
 
 ## License

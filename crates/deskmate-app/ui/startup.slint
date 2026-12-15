@@ -1,6 +1,7 @@
 // The Startup page: everything that starts with Windows, in plain English,
-// with On / Delayed / Off for each, recent changes with Undo, and "Restore all
-// delayed items".
+// with On / Delayed / Off for each, recent changes with Undo, "Restore all
+// delayed items", and a "Running" tab with what startup apps use now and
+// suggestions to stop unused ones starting.
 
 import { ComboBox, LineEdit } from "std-widgets.slint";
 import { Theme, Icons } from "theme.slint";
@@ -33,6 +34,23 @@ export struct StartupRow {
     // Why it's read-only or can't be delayed.
     note: string,
     category-index: int,
+    // "41 days ago", or "" if not known.
+    last-used: string,
+    // "High: 2.5 s CPU, 9 MB disk (average of 3 sign-ins)", or "".
+    impact: string,
+}
+
+// A startup app that's running now.
+export struct StartupRunningRow {
+    id: string,
+    name: string,
+    // "180 MB memory · 2% CPU · 3 processes".
+    uses: string,
+    // "App · last used 41 days ago".
+    detail: string,
+    // A suggestion to stop it starting with Windows, or "".
+    suggestion: string,
+    can-disable: bool,
 }
 
 export struct StartupChangeRow {
@@ -78,6 +96,12 @@ export component StartupPage inherits VerticalLayout {
     in-out property <int> group;
     in-out property <string> search;
     in-out property <bool> show-windows;
+    in property <[StartupRunningRow]> running;
+    in property <bool> measuring;
+    in property <int> suggestion-count;
+    in-out property <bool> track-usage;
+    // How long usage has been noticed, and how many sign-ins were measured.
+    in property <string> insight-note;
 
     callback opened();
     callback refresh();
@@ -88,6 +112,9 @@ export component StartupPage inherits VerticalLayout {
     callback restore-all();
     callback show-file(string);
     callback search-web(string);
+    callback switch-off(string);
+    callback never-suggest(string);
+    callback track-usage-changed(bool);
 
     property <string> open-id;
     property <bool> confirm-restore;
@@ -126,42 +153,133 @@ export component StartupPage inherits VerticalLayout {
         }
     }
 
+    if root.suggestion-count > 0 && root.group != 4: Card {
+        icon: Icons.clock;
+        title: root.suggestion-count == 1 ? "1 startup app you don't seem to use" : root.suggestion-count + " startup apps you don't seem to use";
+        description: "They take memory or slow down sign-in, and you haven't opened them for a while.";
+        DmButton {
+            text: "Show";
+            clicked => {
+                root.group = 4;
+                root.filter-changed();
+            }
+        }
+    }
+
     HorizontalLayout {
         spacing: 12px;
         padding-top: 8px;
         Segmented {
             label: "Show";
-            options: ["Apps", "Tasks", "Services", "Other"];
+            options: ["Apps", "Tasks", "Services", "Other", "Running"];
             selected <=> root.group;
             changed => { root.filter-changed(); }
         }
         Rectangle { horizontal-stretch: 1; }
-        Text {
+        if root.group != 4: Text {
             text: "Windows' own items";
             vertical-alignment: center;
             font-size: 13px;
             color: Theme.text-secondary;
         }
-        Toggle {
+        if root.group != 4: Toggle {
             y: (parent.height - self.height) / 2;
             label: "Show Windows' own items";
             checked <=> root.show-windows;
             toggled => { root.filter-changed(); }
         }
     }
-    LineEdit {
+    if root.group != 4: LineEdit {
         placeholder-text: "Search by name, publisher or path";
         text <=> root.search;
         edited => { root.filter-changed(); }
     }
 
-    if root.rows.length == 0 && !root.scanning: Body {
+    if root.group == 4 && root.running.length == 0: Body {
+        height: 40px;
+        vertical-alignment: center;
+        text: root.measuring ? "Looking at what's running…" : "None of your startup apps are running right now.";
+    }
+
+    for app in (root.group == 4 ? root.running : []): Rectangle {
+        background: Theme.card;
+        border-radius: Theme.radius-card;
+        border-width: 1px;
+        border-color: app.suggestion != "" ? Theme.stroke-strong : Theme.stroke;
+        VerticalLayout {
+            padding-left: 18px;
+            padding-right: 18px;
+            padding-top: 10px;
+            padding-bottom: 10px;
+            spacing: 8px;
+            HorizontalLayout {
+                spacing: 12px;
+                VerticalLayout {
+                    alignment: center;
+                    spacing: 2px;
+                    horizontal-stretch: 1;
+                    Text {
+                        text: app.name;
+                        font-size: 14px;
+                        color: Theme.text;
+                        overflow: elide;
+                    }
+                    Text {
+                        text: app.uses;
+                        font-size: 12.5px;
+                        color: Theme.text-secondary;
+                        overflow: elide;
+                    }
+                }
+                Text {
+                    text: app.detail;
+                    vertical-alignment: center;
+                    horizontal-alignment: right;
+                    font-size: 12.5px;
+                    color: Theme.text-tertiary;
+                }
+            }
+            if app.suggestion != "": HorizontalLayout {
+                spacing: 8px;
+                Body {
+                    horizontal-stretch: 1;
+                    font-size: 12.5px;
+                    text: app.suggestion;
+                    color: Theme.text;
+                }
+                DmButton {
+                    y: (parent.height - self.height) / 2;
+                    text: "Not this one";
+                    clicked => { root.never-suggest(app.id); }
+                }
+                if app.can-disable: DmButton {
+                    y: (parent.height - self.height) / 2;
+                    primary: true;
+                    text: "Switch off";
+                    clicked => { root.switch-off(app.id); }
+                }
+            }
+        }
+    }
+
+    if root.group == 4: Card {
+        icon: Icons.clock;
+        title: "Notice which apps I use";
+        description: root.insight-note;
+        Toggle {
+            label: "Notice which apps I use";
+            checked <=> root.track-usage;
+            toggled(on) => { root.track-usage-changed(on); }
+        }
+    }
+
+    if root.group != 4 && root.rows.length == 0 && !root.scanning: Body {
         height: 40px;
         vertical-alignment: center;
         text: root.search != "" ? "Nothing matches." : (root.group == 0 ? "No startup apps found." : "Nothing here. Windows' own items are hidden unless you switch on \"Windows' own items\".");
     }
 
-    for row in root.rows: Rectangle {
+    for row in (root.group != 4 ? root.rows : []): Rectangle {
         background: Theme.card;
         border-radius: Theme.radius-card;
         border-width: 1px;
@@ -242,6 +360,14 @@ export component StartupPage inherits VerticalLayout {
                 Detail {
                     label: "Signature";
                     value: row.signature;
+                }
+                if row.impact != "": Detail {
+                    label: "At sign-in";
+                    value: row.impact;
+                }
+                if row.last-used != "": Detail {
+                    label: "Last used";
+                    value: row.last-used;
                 }
                 Detail {
                     label: "Where";

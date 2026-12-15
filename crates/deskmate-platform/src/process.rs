@@ -1,10 +1,11 @@
-//! Information about processes: Deskmate's own memory use, and which app a
-//! window or clipboard copy belongs to.
+//! Information about processes: Deskmate's own memory use, which app a
+//! window or clipboard copy belongs to, and what every process has used.
 
 use std::collections::HashMap;
 use std::sync::Mutex;
 
-use windows::Win32::Foundation::{CloseHandle, ERROR_SUCCESS, HANDLE, WIN32_ERROR};
+use deskmate_core::startup::ProcessSample;
+use windows::Win32::Foundation::{CloseHandle, ERROR_SUCCESS, FILETIME, HANDLE, WIN32_ERROR};
 use windows::Win32::Security::{
     GetSidSubAuthority, GetSidSubAuthorityCount, GetTokenInformation, TOKEN_MANDATORY_LABEL,
     TOKEN_QUERY, TokenIntegrityLevel,
@@ -12,13 +13,17 @@ use windows::Win32::Security::{
 use windows::Win32::Storage::FileSystem::{
     GetFileVersionInfoSizeW, GetFileVersionInfoW, VerQueryValueW,
 };
+use windows::Win32::System::Diagnostics::ToolHelp::{
+    CreateToolhelp32Snapshot, PROCESSENTRY32W, Process32FirstW, Process32NextW, TH32CS_SNAPPROCESS,
+};
 use windows::Win32::System::LibraryLoader::{GetModuleHandleW, GetProcAddress};
 use windows::Win32::System::ProcessStatus::{
     GetProcessMemoryInfo, PROCESS_MEMORY_COUNTERS, PROCESS_MEMORY_COUNTERS_EX,
 };
 use windows::Win32::System::Threading::{
-    GetCurrentProcess, OpenProcess, OpenProcessToken, PROCESS_NAME_WIN32,
-    PROCESS_QUERY_LIMITED_INFORMATION, QueryFullProcessImageNameW,
+    GetCurrentProcess, GetProcessIoCounters, GetProcessTimes, IO_COUNTERS, OpenProcess,
+    OpenProcessToken, PROCESS_NAME_WIN32, PROCESS_QUERY_LIMITED_INFORMATION,
+    QueryFullProcessImageNameW,
 };
 use windows::core::{HSTRING, PWSTR, s, w};
 
@@ -237,8 +242,96 @@ pub fn memory_usage() -> anyhow::Result<MemoryUsage> {
     })
 }
 
+fn filetime_ticks(t: FILETIME) -> u64 {
+    (u64::from(t.dwHighDateTime) << 32) | u64::from(t.dwLowDateTime)
+}
+
+/// 100 ns ticks between 1601 (FILETIME's start) and 1970.
+const UNIX_EPOCH_TICKS: u64 = 116_444_736_000_000_000;
+
+/// What one process has used since it started, if Deskmate may look.
+fn sample(pid: u32, exe: String) -> Option<ProcessSample> {
+    let process = open_process(pid)?;
+    let (mut created, mut exited, mut kernel, mut user) = Default::default();
+    let mut io = IO_COUNTERS::default();
+    let mut memory = PROCESS_MEMORY_COUNTERS_EX {
+        cb: size_of::<PROCESS_MEMORY_COUNTERS_EX>() as u32,
+        ..Default::default()
+    };
+    // SAFETY: queries on a handle we opened with limited query rights, which
+    // all three accept; every out-pointer is a local of the right type, and
+    // `cb` tells Windows the size of the EX memory struct.
+    unsafe {
+        GetProcessTimes(process.0, &mut created, &mut exited, &mut kernel, &mut user).ok()?;
+        let _ = GetProcessIoCounters(process.0, &mut io);
+        let _ = GetProcessMemoryInfo(
+            process.0,
+            (&raw mut memory).cast::<PROCESS_MEMORY_COUNTERS>(),
+            memory.cb,
+        );
+    }
+    let created = filetime_ticks(created);
+    Some(ProcessSample {
+        pid,
+        exe,
+        cpu_ms: (filetime_ticks(kernel) + filetime_ticks(user)) / 10_000,
+        io_bytes: io.ReadTransferCount + io.WriteTransferCount,
+        // Private bytes, or the working set where that isn't filled in (Wine).
+        memory: if memory.PrivateUsage > 0 {
+            memory.PrivateUsage
+        } else {
+            memory.WorkingSetSize
+        } as u64,
+        started: created.saturating_sub(UNIX_EPOCH_TICKS) / 10_000_000,
+    })
+}
+
+/// Every process Deskmate may look at (those of other users and protected
+/// ones are left out), with the CPU time, disk use and memory each has used.
+pub fn samples() -> Vec<ProcessSample> {
+    let mut found = Vec::new();
+    // SAFETY: a process snapshot walked with a properly sized entry, then closed.
+    unsafe {
+        let Ok(snapshot) = CreateToolhelp32Snapshot(TH32CS_SNAPPROCESS, 0) else {
+            return Vec::new();
+        };
+        let mut entry = PROCESSENTRY32W {
+            dwSize: size_of::<PROCESSENTRY32W>() as u32,
+            ..Default::default()
+        };
+        let mut ok = Process32FirstW(snapshot, &mut entry).is_ok();
+        while ok {
+            let end = entry.szExeFile.iter().position(|&c| c == 0).unwrap_or(0);
+            let exe = String::from_utf16_lossy(&entry.szExeFile[..end]).to_ascii_lowercase();
+            found.push((entry.th32ProcessID, exe));
+            ok = Process32NextW(snapshot, &mut entry).is_ok();
+        }
+        let _ = CloseHandle(snapshot);
+    }
+    found
+        .into_iter()
+        .filter(|(pid, _)| *pid != 0)
+        .filter_map(|(pid, exe)| sample(pid, exe))
+        .collect()
+}
+
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn samples_processes() {
+        let all = super::samples();
+        let ours = all
+            .iter()
+            .find(|p| p.pid == std::process::id())
+            .expect("our own process");
+        assert!(ours.exe.ends_with(".exe"));
+        let now = deskmate_core::fsutil::unix_seconds();
+        assert!(
+            ours.started > now - 3600 && ours.started <= now + 1,
+            "{ours:?}"
+        );
+    }
+
     #[test]
     fn describes_our_own_process() {
         let info = super::ProcessInfo::for_pid(std::process::id());

@@ -16,6 +16,8 @@ export struct ClipRow {
     secret: bool,
     thumb: image,
     has-thumb: bool,
+    // Place in the paste queue (1, 2…), or 0 if not queued.
+    queue-pos: int,
 }
 
 component IconButton inherits Rectangle {
@@ -73,7 +75,8 @@ component Tab inherits Rectangle {
 component Row inherits Rectangle {
     in property <ClipRow> item;
     in property <bool> selected;
-    callback clicked();
+    // `queue`: Ctrl was held (adds it to the paste queue instead of pasting).
+    callback clicked(bool);
     callback pin();
     callback remove();
     callback keep();
@@ -90,9 +93,15 @@ component Row inherits Rectangle {
     accessible-description: root.item.meta;
     accessible-item-selected: root.selected;
 
+    property <bool> ctrl-held;
     area := TouchArea {
         mouse-cursor: pointer;
-        clicked => { root.clicked(); }
+        pointer-event(e) => {
+            if (e.kind == PointerEventKind.down) {
+                root.ctrl-held = e.modifiers.control;
+            }
+        }
+        clicked => { root.clicked(root.ctrl-held); }
     }
 
     // Selection marker, as in Windows 11 lists.
@@ -109,6 +118,23 @@ component Row inherits Rectangle {
         padding-left: 12px;
         padding-right: 6px;
         spacing: 12px;
+
+        // Place in the paste queue.
+        if root.item.queue-pos > 0: Rectangle {
+            y: (parent.height - self.height) / 2;
+            width: 20px;
+            height: 20px;
+            border-radius: 10px;
+            background: Theme.accent;
+            Text {
+                text: root.item.queue-pos;
+                font-size: 11px;
+                font-weight: 600;
+                color: Theme.on-accent;
+                horizontal-alignment: center;
+                vertical-alignment: center;
+            }
+        }
 
         // Thumbnail or kind icon.
         Rectangle {
@@ -237,6 +263,11 @@ export component ClipboardPopup inherits Window {
     in property <string> empty-title: "Nothing copied yet";
     in property <string> empty-text: "Copy some text or a picture and it shows up here.";
     in property <string> hotkey-hint: "Ctrl+Shift+V";
+    // The notice's button ("Resume", "Cancel"), if any.
+    in property <string> notice-action;
+    // How many items are picked for the paste queue, and its hotkey.
+    in property <int> queued;
+    in property <string> paste-next-hint: "Ctrl+Alt+Shift+V";
 
     callback search(string);
     callback tab-changed(int);
@@ -246,7 +277,9 @@ export component ClipboardPopup inherits Window {
     callback remove(int);
     callback keep(int);
     callback dismiss();
-    callback resume();
+    callback notice-clicked();
+    callback toggle-queue(int);
+    callback clear-queue();
     callback open-settings();
 
     property <length> row-height: 64px;
@@ -304,7 +337,17 @@ export component ClipboardPopup inherits Window {
                 return accept;
             }
             if (event.text == Key.Escape) {
-                root.dismiss();
+                if (root.queued > 0) {
+                    root.clear-queue();
+                } else {
+                    root.dismiss();
+                }
+                return accept;
+            }
+            if (event.modifiers.control && event.text == " ") {
+                if (root.rows.length > 0) {
+                    root.toggle-queue(root.selected);
+                }
                 return accept;
             }
             if (event.text == Key.Tab || event.text == Key.Backtab) {
@@ -430,14 +473,14 @@ export component ClipboardPopup inherits Window {
                         vertical-alignment: center;
                         overflow: elide;
                     }
-                    Rectangle {
+                    if root.notice-action != "": Rectangle {
                         width: 70px;
                         resume-area := TouchArea {
                             mouse-cursor: pointer;
-                            clicked => { root.resume(); }
+                            clicked => { root.notice-clicked(); }
                         }
                         Text {
-                            text: "Resume";
+                            text: root.notice-action;
                             font-size: 12px;
                             font-weight: 600;
                             color: Theme.accent;
@@ -459,9 +502,13 @@ export component ClipboardPopup inherits Window {
                         height: row-height - 4px;
                         item: row;
                         selected: i == root.selected;
-                        clicked => {
+                        clicked(queue) => {
                             root.selected = i;
-                            root.activate(i, false);
+                            if (queue) {
+                                root.toggle-queue(i);
+                            } else {
+                                root.activate(i, false);
+                            }
                         }
                         pin => { root.toggle-pin(i); }
                         remove => { root.remove(i); }
@@ -498,7 +545,9 @@ export component ClipboardPopup inherits Window {
             }
 
             Text {
-                text: "Enter paste · Shift+Enter plain text · Ctrl+P pin · Del delete · Esc close";
+                text: root.queued > 0
+                    ? root.queued + " picked · Enter pastes the first, then " + root.paste-next-hint + " pastes each next · Esc clear"
+                    : "Enter paste · Shift+Enter plain · Ctrl+Space pick several · Ctrl+P pin";
                 font-size: 11px;
                 color: Theme.text-tertiary;
                 horizontal-alignment: center;

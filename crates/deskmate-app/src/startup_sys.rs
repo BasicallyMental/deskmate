@@ -4,11 +4,11 @@
 use std::path::{Path, PathBuf};
 
 use deskmate_core::startup::{
-    ApprovedList, ElevatedOp, FileFacts, RawScan, Scope, SignatureStatus,
+    ApprovedList, ElevatedOp, FileFacts, ProcessSample, RawScan, Scope, SignatureStatus,
 };
 use deskmate_platform::elevation::{self, ElevationError};
 use deskmate_platform::tasks::TaskError;
-use deskmate_platform::{file_facts, services, shell, startup, tasks};
+use deskmate_platform::{file_facts, process, services, shell, startup, tasks};
 use deskmate_startup::{Launch, SysError, System};
 
 pub const HELPER_EXE: &str = "deskmate-elevated.exe";
@@ -108,6 +108,10 @@ impl System for WinSystem {
 
     fn running_programs(&self) -> Vec<String> {
         startup::running_programs()
+    }
+
+    fn processes(&self) -> Vec<ProcessSample> {
+        process::samples()
     }
 
     fn boot_time(&self) -> u64 {

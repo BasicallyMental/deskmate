@@ -5,15 +5,21 @@ use deskmate_core::fsutil::unix_seconds;
 use deskmate_core::startup::SignatureStatus;
 use deskmate_platform::autostart::{self, AutostartState};
 use deskmate_platform::{shell, window};
-use deskmate_startup::{Category, Group, ItemState, Source, StartupEvent, StartupItem, describe};
+use deskmate_startup::impact::bytes;
+use deskmate_startup::{
+    Category, Group, Insight, ItemState, LastUsed, RunningApp, Source, StartupEvent, StartupItem,
+    describe,
+};
 use slint::{ModelRc, SharedString, VecModel};
 
 use crate::app::{App, with_app};
 use crate::popup;
-use crate::ui::{SettingsWindow, StartupChangeRow, StartupRow};
+use crate::ui::{SettingsWindow, StartupChangeRow, StartupRow, StartupRunningRow};
 
 /// Changes listed on the page (more are kept for undo).
 const CHANGES_SHOWN: usize = 8;
+/// The "Running" tab.
+const RUNNING_TAB: i32 = 4;
 
 #[derive(Debug, Default)]
 pub(crate) struct StartupUi {
@@ -39,14 +45,26 @@ pub(crate) fn refresh(app: &App) {
         _ => Group::Apps,
     };
     let search = ui.search.to_lowercase();
+    let insights = handle.insights(&items);
     let rows: Vec<StartupRow> = items
         .iter()
         .filter(|i| i.source.group() == group)
         .filter(|i| ui.show_windows || !i.windows_component)
         .filter(|i| search.is_empty() || matches_search(i, &search))
-        .map(row)
+        .map(|i| row(i, insights.get(&i.id)))
         .collect();
     w.set_startup_rows(ModelRc::new(VecModel::from(rows)));
+
+    let running = handle.running();
+    w.set_startup_suggestion_count(
+        running.iter().filter(|a| a.suggestion.is_some()).count() as i32,
+    );
+    w.set_startup_running(ModelRc::new(VecModel::from(
+        running.iter().map(running_row).collect::<Vec<_>>(),
+    )));
+    w.set_startup_measuring(handle.is_measuring());
+    w.set_startup_track_usage(app.settings.startup.track_usage);
+    w.set_startup_insight_note(insight_note(app).into());
 
     let apps: Vec<&StartupItem> = items
         .iter()
@@ -111,7 +129,80 @@ fn matches_search(item: &StartupItem, search: &str) -> bool {
     .any(|s| s.to_lowercase().contains(search))
 }
 
-fn row(item: &StartupItem) -> StartupRow {
+/// What the "Notice which apps I use" card says.
+fn insight_note(app: &App) -> String {
+    let measured = app.startup.sign_ins_measured();
+    let sign_ins = match measured {
+        0 => "Sign-in cost is measured when Windows starts Deskmate at sign-in.".to_string(),
+        1 => "Sign-in cost measured once so far.".to_string(),
+        n => format!("Sign-in cost averaged over the last {n} sign-ins."),
+    };
+    if !app.settings.startup.track_usage {
+        return format!(
+            "Off. Deskmate can notice which app is in front to tell you which startup apps you never use. {sign_ins}"
+        );
+    }
+    let days = app
+        .startup
+        .usage_since()
+        .map(|since| unix_seconds().saturating_sub(since) / 86_400)
+        .unwrap_or(0);
+    let since = match days {
+        0 => "since today".to_string(),
+        1 => "for 1 day".to_string(),
+        d => format!("for {d} days"),
+    };
+    format!(
+        "Deskmate has noticed which app is in front {since}. Only program names and times are kept, on this PC; switching this off deletes them. Suggestions start after a week. {sign_ins}"
+    )
+}
+
+fn running_row(app: &RunningApp) -> StartupRunningRow {
+    let mut uses = format!("{} memory · {:.0}% CPU", bytes(app.memory), app.cpu_percent);
+    if app.processes > 1 {
+        uses.push_str(&format!(" · {} processes", app.processes));
+    }
+    let used = match app.last_used {
+        LastUsed::Unknown => String::new(),
+        LastUsed::Never { .. } => " · not used yet".to_string(),
+        LastUsed::DaysAgo(0) => " · used today".to_string(),
+        LastUsed::DaysAgo(d) => format!(
+            " · last used {}",
+            LastUsed::DaysAgo(d).label().to_lowercase()
+        ),
+    };
+    let kind = if app.protected {
+        "Keep on".to_string()
+    } else {
+        app.category.label().to_string()
+    };
+    StartupRunningRow {
+        id: app.item_id.clone().into(),
+        name: app.name.clone().into(),
+        uses: uses.into(),
+        detail: format!("{kind}{used}").into(),
+        suggestion: app.suggestion.clone().unwrap_or_default().into(),
+        can_disable: app.can_disable,
+    }
+}
+
+fn impact_text(insight: Option<&Insight>) -> String {
+    match insight.and_then(|i| i.impact) {
+        Some((cost, runs)) => format!(
+            "{} impact: {} ({})",
+            cost.level().label(),
+            cost.describe(),
+            if runs == 1 {
+                "one sign-in".to_string()
+            } else {
+                format!("average of {runs} sign-ins")
+            }
+        ),
+        None => String::new(),
+    }
+}
+
+fn row(item: &StartupItem, insight: Option<&Insight>) -> StartupRow {
     let choices = item.choices();
     let state_index = choices.iter().position(|c| *c == item.state).unwrap_or(0);
     let state_text = match (item.source, item.state) {
@@ -123,6 +214,14 @@ fn row(item: &StartupItem) -> StartupRow {
         .publisher
         .clone()
         .unwrap_or_else(|| "Unknown publisher".into());
+    let level = insight
+        .and_then(|i| i.impact)
+        .map(|(c, _)| format!(" · {} impact", c.level().label()))
+        .unwrap_or_default();
+    let last_used = match insight.map(|i| i.last_used) {
+        None | Some(LastUsed::Unknown) => String::new(),
+        Some(l) => l.label(),
+    };
     let signature = match item.signature {
         SignatureStatus::Valid => format!(
             "Signed{}",
@@ -156,7 +255,7 @@ fn row(item: &StartupItem) -> StartupRow {
     StartupRow {
         id: item.id.clone().into(),
         name: item.name.clone().into(),
-        subtitle: format!("{publisher} · {}", item.category.label()).into(),
+        subtitle: format!("{publisher} · {}{level}", item.category.label()).into(),
         choices: ModelRc::new(VecModel::from(
             choices
                 .iter()
@@ -181,13 +280,15 @@ fn row(item: &StartupItem) -> StartupRow {
             .iter()
             .position(|c| *c == item.category)
             .unwrap_or(0) as i32,
+        last_used: last_used.into(),
+        impact: impact_text(insight).into(),
     }
 }
 
 pub(crate) fn on_event(event: StartupEvent) {
     with_app(|app| {
         match event {
-            StartupEvent::Scanned => {}
+            StartupEvent::Scanned | StartupEvent::Measured => {}
             StartupEvent::Changed { message, failed } => {
                 app.startup_ui.status = Some((message, failed));
             }
@@ -257,6 +358,15 @@ pub(crate) fn restore_before_switching_off(app: &mut App, why: &str) -> bool {
     }
 }
 
+/// Starts or stops noticing which app is in front, to match the settings.
+/// Switching it off deletes what was recorded.
+pub(crate) fn sync_usage(app: &App) {
+    let wanted = app.settings.startup.track_usage;
+    app.startup.set_usage_tracking(wanted);
+    app.platform
+        .watch_foreground(wanted && app.settings.modules.startup);
+}
+
 /// A web search for an item, using its program's file name to be specific.
 fn search_url(item: &StartupItem) -> String {
     let file = item
@@ -282,6 +392,8 @@ pub(crate) fn connect(w: &SettingsWindow) {
             if app.startup.is_running() && !app.startup.has_scanned() && !app.startup.is_scanning()
             {
                 app.startup.refresh();
+                // After the scan (same worker): what's running, for suggestions.
+                app.startup.measure();
             }
             refresh(app);
         });
@@ -290,16 +402,58 @@ pub(crate) fn connect(w: &SettingsWindow) {
         with_app(|app| {
             app.startup_ui.status = None;
             app.startup.refresh();
+            app.startup.measure();
             refresh(app);
         });
     });
     w.on_startup_filter_changed(|| {
         with_app(|app| {
             if let Some(w) = &app.settings_window {
-                app.startup_ui.group = w.get_startup_group();
+                let group = w.get_startup_group();
+                if group == RUNNING_TAB && app.startup_ui.group != RUNNING_TAB {
+                    app.startup.measure();
+                }
+                app.startup_ui.group = group;
                 app.startup_ui.search = w.get_startup_search().to_string();
                 app.startup_ui.show_windows = w.get_startup_show_windows();
             }
+            refresh(app);
+        });
+    });
+    w.on_startup_switch_off(|id| {
+        with_app(|app| {
+            let Some(item) = app
+                .startup
+                .items()
+                .into_iter()
+                .find(|i| i.id == id.as_str())
+            else {
+                return;
+            };
+            app.startup.set_state(&item.id, ItemState::Disabled);
+            // Measure again afterwards so the suggestion goes.
+            app.startup.measure();
+            set_status(
+                app,
+                format!("Working… {}", describe(&item.name, ItemState::Disabled)),
+                false,
+            );
+        });
+    });
+    w.on_startup_never_suggest(|id| {
+        with_app(|app| {
+            if let Err(e) = app.startup.never_suggest(&id) {
+                set_status(app, e.to_string(), true);
+            } else {
+                refresh(app);
+            }
+        });
+    });
+    w.on_startup_track_usage_changed(|on| {
+        with_app(|app| {
+            app.settings.startup.track_usage = on;
+            app.save_settings();
+            sync_usage(app);
             refresh(app);
         });
     });

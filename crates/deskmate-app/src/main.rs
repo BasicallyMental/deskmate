@@ -15,6 +15,8 @@ mod desktop;
 #[cfg(windows)]
 mod layouts_ui;
 #[cfg(windows)]
+mod paste_queue;
+#[cfg(windows)]
 mod popup;
 #[cfg(windows)]
 mod startup_sys;
