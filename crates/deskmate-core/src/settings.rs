@@ -120,6 +120,9 @@ pub struct ClipboardSettings {
     pub max_image_mb: u32,
     /// Keep "looks like a secret" copies from browsers in memory only and drop them after 30 s.
     pub secret_rule: bool,
+    /// Copies from these apps are never recorded. Each entry is an exe name
+    /// (`KeePass.exe`), a full path, or a packaged app's AppUserModelID.
+    pub excluded_apps: Vec<String>,
 }
 
 impl ClipboardSettings {
@@ -148,6 +151,19 @@ impl Default for ClipboardSettings {
             max_age_days: None,
             max_image_mb: 20,
             secret_rule: true,
+            // Password managers' desktop apps normally mark their copies as private
+            // (and Deskmate honours that); listing them too is a second safeguard.
+            excluded_apps: [
+                "1Password.exe",
+                "Bitwarden.exe",
+                "KeePass.exe",
+                "KeePassXC.exe",
+                "Dashlane.exe",
+                "NordPass.exe",
+                "Enpass.exe",
+            ]
+            .map(String::from)
+            .to_vec(),
         }
     }
 }

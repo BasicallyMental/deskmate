@@ -1,11 +1,12 @@
 // Deskmate's UI: the tray icon and the main window.
 // Look and feel: theme.slint (tokens, icons) and widgets.slint (controls).
 
-import { AboutSlint, Palette, ScrollView } from "std-widgets.slint";
+import { AboutSlint, LineEdit, Palette, ScrollView } from "std-widgets.slint";
 import { Theme, Icons } from "theme.slint";
-import { Body, Card, Chip, DmButton, Icon, NavItem, PageHeader, SectionTitle, Segmented, Toggle } from "widgets.slint";
+import { Body, Card, Chip, DmButton, HotkeyField, Icon, NavItem, PageHeader, SectionTitle, Segmented, Toggle } from "widgets.slint";
+import { ClipboardPopup, ClipRow, Toast } from "popup.slint";
 
-export { Theme }
+export { Theme, ClipboardPopup, ClipRow, Toast }
 
 // ---------------------------------------------------------------- tray icon
 
@@ -18,7 +19,23 @@ export component Tray inherits SystemTrayIcon {
 
     clicked => { root.open-settings(); }
 
+    in property <bool> clipboard-on: true;
+    in property <bool> paused;
+    callback open-clipboard();
+    callback pause-clipboard();
+
     Menu {
+        MenuItem {
+            title: "Clipboard history";
+            enabled: root.clipboard-on;
+            activated => { root.open-clipboard(); }
+        }
+        MenuItem {
+            title: root.paused ? "Resume clipboard recording" : "Pause clipboard for 10 minutes";
+            enabled: root.clipboard-on;
+            activated => { root.pause-clipboard(); }
+        }
+        MenuSeparator {}
         MenuItem {
             title: "Open Deskmate";
             activated => { root.open-settings(); }
@@ -82,6 +99,18 @@ export component SettingsWindow inherits Window {
     in property <string> win-v-status;
     in property <bool> win-v-warning;
     in property <bool> win-v-busy;
+    in property <string> plain-hotkey;
+    in property <string> plain-hotkey-status;
+    in property <bool> plain-hotkey-ok: true;
+    in-out property <int> max-items-index: 1;
+    in-out property <int> max-age-index: 0;
+    in-out property <int> max-image-index: 1;
+    in-out property <bool> secret-rule: true;
+    in property <string> history-stats;
+    in property <string> paused-text;
+    in property <[string]> excluded-apps;
+    property <bool> clear-pending;
+    property <bool> clear-pinned;
 
     // About
     in property <string> version;
@@ -104,6 +133,12 @@ export component SettingsWindow inherits Window {
     callback module-changed(string, bool);
     callback appearance-changed(int);
     callback win-v-confirmed(bool);
+    callback hotkey-recorded(string, string);
+    callback history-setting-changed();
+    callback clear-history(bool);
+    callback pause-clicked();
+    callback add-excluded(string);
+    callback remove-excluded(int);
     callback open-data-folder();
     callback open-logs();
     callback open-repository();
@@ -299,31 +334,18 @@ export component SettingsWindow inherits Window {
                             PageHeader {
                                 crumb: "Clipboard";
                                 title: "Clipboard";
-                                chip: "Preview";
                             }
                             Card {
                                 icon: Icons.keyboard;
                                 title: "Open clipboard history";
                                 description: root.popup-hotkey-status;
                                 warning: !root.popup-hotkey-ok;
-                                Rectangle {
-                                    height: 32px;
-                                    min-width: 128px;
-                                    border-radius: Theme.radius-control;
-                                    background: Theme.control;
-                                    border-width: 1px;
-                                    border-color: root.popup-hotkey-ok ? Theme.stroke-strong : #e0702b;
-                                    HorizontalLayout {
-                                        padding-left: 12px;
-                                        padding-right: 12px;
-                                        Text {
-                                            text: root.popup-hotkey;
-                                            vertical-alignment: center;
-                                            horizontal-alignment: center;
-                                            font-size: 13.5px;
-                                            color: Theme.text;
-                                        }
-                                    }
+                                HotkeyField {
+                                    label: "Clipboard history shortcut";
+                                    hotkey: root.popup-hotkey;
+                                    ok: root.popup-hotkey-ok;
+                                    enabled: !root.replace-win-v;
+                                    recorded(k) => { root.hotkey-recorded("popup", k); }
                                 }
                             }
                             Card {
@@ -381,9 +403,195 @@ export component SettingsWindow inherits Window {
                                     }
                                 }
                             }
+                            Card {
+                                icon: Icons.text;
+                                title: "Paste as plain text";
+                                description: root.plain-hotkey-status != "" ? root.plain-hotkey-status : "A shortcut that pastes what you copied without its formatting. In the history, Shift+Enter does the same.";
+                                warning: !root.plain-hotkey-ok;
+                                HotkeyField {
+                                    label: "Paste as plain text shortcut";
+                                    hotkey: root.plain-hotkey;
+                                    ok: root.plain-hotkey-ok;
+                                    allow-clear: true;
+                                    recorded(k) => { root.hotkey-recorded("plain", k); }
+                                }
+                            }
+
+                            SectionTitle {
+                                text: "History";
+                                height: 44px;
+                                vertical-alignment: bottom;
+                            }
+                            Card {
+                                icon: Icons.clipboard;
+                                title: "Keep up to";
+                                description: "Older items are deleted. Pinned items don't count and are always kept.";
+                                Segmented {
+                                    label: "Keep up to";
+                                    options: ["250", "1,000", "5,000", "10,000"];
+                                    selected <=> root.max-items-index;
+                                    changed(i) => { root.history-setting-changed(); }
+                                }
+                            }
+                            Card {
+                                icon: Icons.clock;
+                                title: "Delete items older than";
+                                Segmented {
+                                    label: "Delete items older than";
+                                    options: ["Never", "1 day", "1 week", "1 month"];
+                                    selected <=> root.max-age-index;
+                                    changed(i) => { root.history-setting-changed(); }
+                                }
+                            }
+                            Card {
+                                icon: Icons.image;
+                                title: "Largest picture to keep";
+                                description: "Bigger screenshots and images aren't recorded.";
+                                Segmented {
+                                    label: "Largest picture to keep";
+                                    options: ["5 MB", "20 MB", "50 MB"];
+                                    selected <=> root.max-image-index;
+                                    changed(i) => { root.history-setting-changed(); }
+                                }
+                            }
+                            Card {
+                                icon: Icons.trash;
+                                title: "Clear history";
+                                description: root.history-stats;
+                                DmButton {
+                                    text: "Clear…";
+                                    clicked => { root.clear-pending = true; }
+                                }
+                            }
+                            if root.clear-pending: Rectangle {
+                                background: Theme.card;
+                                border-radius: Theme.radius-card;
+                                border-width: 1px;
+                                border-color: Theme.accent;
+                                VerticalLayout {
+                                    padding: 18px;
+                                    spacing: 10px;
+                                    Text {
+                                        text: "Delete clipboard history?";
+                                        font-size: 14px;
+                                        font-weight: 600;
+                                        color: Theme.text;
+                                    }
+                                    HorizontalLayout {
+                                        spacing: 12px;
+                                        Body {
+                                            text: "Also delete pinned items";
+                                            vertical-alignment: center;
+                                        }
+                                        Toggle {
+                                            label: "Also delete pinned items";
+                                            checked <=> root.clear-pinned;
+                                        }
+                                    }
+                                    HorizontalLayout {
+                                        alignment: end;
+                                        spacing: 8px;
+                                        DmButton {
+                                            text: "Cancel";
+                                            clicked => { root.clear-pending = false; }
+                                        }
+                                        DmButton {
+                                            primary: true;
+                                            text: "Delete";
+                                            clicked => {
+                                                root.clear-history(root.clear-pinned);
+                                                root.clear-pending = false;
+                                                root.clear-pinned = false;
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+
+                            SectionTitle {
+                                text: "Privacy";
+                                height: 44px;
+                                vertical-alignment: bottom;
+                            }
+                            Card {
+                                icon: Icons.lock;
+                                title: "Don't save passwords copied from a browser";
+                                description: "Copies from a browser that look like a password stay in the history for 30 seconds and are never saved. Password managers' desktop apps are always ignored.";
+                                Toggle {
+                                    label: "Don't save passwords copied from a browser";
+                                    checked <=> root.secret-rule;
+                                    toggled(on) => { root.history-setting-changed(); }
+                                }
+                            }
+                            Card {
+                                icon: Icons.pause;
+                                title: "Pause recording";
+                                description: root.paused-text != "" ? root.paused-text : "Stop recording for a while, for example while sharing your screen.";
+                                DmButton {
+                                    text: root.paused-text != "" ? "Resume" : "Pause for 10 minutes";
+                                    clicked => { root.pause-clicked(); }
+                                }
+                            }
+                            Card {
+                                icon: Icons.shield;
+                                title: "Apps to ignore";
+                                description: "Nothing copied from these apps is recorded. Use the program's file name (for example KeePass.exe).";
+                            }
+                            for app[i] in root.excluded-apps: Rectangle {
+                                height: 44px;
+                                background: Theme.card;
+                                border-radius: Theme.radius-card;
+                                border-width: 1px;
+                                border-color: Theme.stroke;
+                                HorizontalLayout {
+                                    padding-left: 58px;
+                                    padding-right: 12px;
+                                    Text {
+                                        text: app;
+                                        font-size: 13.5px;
+                                        color: Theme.text;
+                                        vertical-alignment: center;
+                                        horizontal-stretch: 1;
+                                    }
+                                    DmButton {
+                                        y: (parent.height - self.height) / 2;
+                                        text: "Remove";
+                                        clicked => { root.remove-excluded(i); }
+                                    }
+                                }
+                            }
+                            Rectangle {
+                                height: 52px;
+                                background: Theme.card;
+                                border-radius: Theme.radius-card;
+                                border-width: 1px;
+                                border-color: Theme.stroke;
+                                HorizontalLayout {
+                                    padding-left: 58px;
+                                    padding-right: 12px;
+                                    padding-top: 10px;
+                                    padding-bottom: 10px;
+                                    spacing: 8px;
+                                    new-app := LineEdit {
+                                        placeholder-text: "App to ignore, e.g. KeePass.exe";
+                                        horizontal-stretch: 1;
+                                        accepted(text) => {
+                                            root.add-excluded(text);
+                                            self.text = "";
+                                        }
+                                    }
+                                    DmButton {
+                                        text: "Add";
+                                        clicked => {
+                                            root.add-excluded(new-app.text);
+                                            new-app.text = "";
+                                        }
+                                    }
+                                }
+                            }
                             Body {
-                                text: "The history popup arrives in M1. Until then the hotkey opens this page, so you can check it works.";
-                                height: 32px;
+                                text: "History is stored encrypted on this PC and never leaves it.";
+                                height: 40px;
                                 vertical-alignment: center;
                             }
                         }

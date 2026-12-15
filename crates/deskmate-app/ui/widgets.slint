@@ -404,3 +404,121 @@ export component Body inherits Text {
     color: Theme.text-secondary;
     wrap: word-wrap;
 }
+
+// Shows a shortcut; click it (or press Space) and press a new one to change it.
+// `recorded` gets text like "Ctrl+Shift+V", or "" when cleared.
+export component HotkeyField inherits Rectangle {
+    in property <string> hotkey;
+    in property <bool> ok: true;
+    in property <bool> enabled: true;
+    in property <bool> allow-clear;
+    in property <string> label;
+    callback recorded(string);
+
+    property <bool> recording;
+    property <string> hint;
+
+    accessible-role: button;
+    accessible-label: root.label;
+    accessible-description: root.hotkey != "" ? root.hotkey : "Off";
+    accessible-action-default => { root.start(); }
+
+    height: 32px;
+    min-width: 150px;
+    border-radius: Theme.radius-control;
+    background: !root.enabled ? Theme.subtle-hover : (area.has-hover || root.recording ? Theme.control-hover : Theme.control);
+    border-width: root.recording ? 2px : 1px;
+    border-color: root.recording ? Theme.accent : (root.ok ? Theme.stroke-strong : #e0702b);
+
+    function start() {
+        if (root.enabled) {
+            root.recording = true;
+            root.hint = "";
+            fs.focus();
+        }
+    }
+
+    function key-name(t: string) -> string {
+        if (t == Key.Space) { return "Space"; }
+        if (t == Key.UpArrow) { return "Up"; }
+        if (t == Key.DownArrow) { return "Down"; }
+        if (t == Key.LeftArrow) { return "Left"; }
+        if (t == Key.RightArrow) { return "Right"; }
+        if (t == Key.Insert) { return "Insert"; }
+        if (t == Key.Delete) { return "Delete"; }
+        if (t == Key.Home) { return "Home"; }
+        if (t == Key.End) { return "End"; }
+        if (t == Key.PageUp) { return "PageUp"; }
+        if (t == Key.PageDown) { return "PageDown"; }
+        if (t == Key.Return) { return "Enter"; }
+        if (t == Key.F1) { return "F1"; }
+        if (t == Key.F2) { return "F2"; }
+        if (t == Key.F3) { return "F3"; }
+        if (t == Key.F4) { return "F4"; }
+        if (t == Key.F5) { return "F5"; }
+        if (t == Key.F6) { return "F6"; }
+        if (t == Key.F7) { return "F7"; }
+        if (t == Key.F8) { return "F8"; }
+        if (t == Key.F9) { return "F9"; }
+        if (t == Key.F10) { return "F10"; }
+        if (t == Key.F11) { return "F11"; }
+        if (t == Key.F12) { return "F12"; }
+        t.to-uppercase()
+    }
+
+    Text {
+        text: root.recording
+            ? (root.hint != "" ? root.hint : "Press a shortcut…")
+            : (root.hotkey != "" ? root.hotkey : "Off");
+        font-family: Theme.font;
+        font-size: 13.5px;
+        color: root.recording ? Theme.text-secondary : (root.enabled ? Theme.text : Theme.text-tertiary);
+        horizontal-alignment: center;
+        vertical-alignment: center;
+    }
+
+    fs := FocusScope {
+        changed has-focus => {
+            if (!self.has-focus) {
+                root.recording = false;
+            }
+        }
+        key-pressed(event) => {
+            if (!root.recording) {
+                if (event.text == " " || event.text == Key.Return) {
+                    root.start();
+                    return accept;
+                }
+                return reject;
+            }
+            if (event.text == Key.Escape) {
+                root.recording = false;
+                return accept;
+            }
+            if (event.text == Key.Shift || event.text == Key.Control || event.text == Key.Alt
+                || event.text == Key.Meta || event.text == Key.ShiftR || event.text == Key.ControlR
+                || event.text == Key.MetaR || event.text == Key.AltGr) {
+                return accept;
+            }
+            let mods = (event.modifiers.meta ? "Win+" : "") + (event.modifiers.control ? "Ctrl+" : "")
+                + (event.modifiers.alt ? "Alt+" : "") + (event.modifiers.shift ? "Shift+" : "");
+            if (mods == "" && root.allow-clear && (event.text == Key.Backspace || event.text == Key.Delete)) {
+                root.recording = false;
+                root.recorded("");
+                return accept;
+            }
+            if (mods == "" || mods == "Shift+") {
+                root.hint = "Include Ctrl, Alt or Win";
+                return accept;
+            }
+            root.recording = false;
+            root.recorded(mods + root.key-name(event.text));
+            accept
+        }
+    }
+
+    area := TouchArea {
+        mouse-cursor: root.enabled ? pointer : default;
+        clicked => { root.start(); }
+    }
+}

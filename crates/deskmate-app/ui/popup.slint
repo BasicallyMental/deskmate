@@ -1,0 +1,552 @@
+// The clipboard history popup: opened with the hotkey next to the text cursor,
+// kept hidden between uses so it opens instantly.
+
+import { Palette } from "std-widgets.slint";
+import { Theme, Icons } from "theme.slint";
+import { Icon } from "widgets.slint";
+
+export struct ClipRow {
+    id: int,
+    // "text", "rich", "image" or "files"
+    kind: string,
+    title: string,
+    meta: string,
+    pinned: bool,
+    // A likely password from a browser: shown masked, kept in memory only.
+    secret: bool,
+    thumb: image,
+    has-thumb: bool,
+}
+
+component IconButton inherits Rectangle {
+    in property <string> icon;
+    in property <string> tooltip;
+    in property <bool> active;
+    callback clicked();
+    width: 28px;
+    height: 28px;
+    border-radius: Theme.radius-control;
+    background: area.has-hover ? Theme.subtle-hover : transparent;
+    accessible-role: button;
+    accessible-label: root.tooltip;
+    accessible-action-default => { root.clicked(); }
+    Icon {
+        data: root.icon;
+        width: 16px;
+        height: 16px;
+        x: (parent.width - self.width) / 2;
+        y: (parent.height - self.height) / 2;
+        color: root.active ? Theme.accent : Theme.text-secondary;
+    }
+    area := TouchArea {
+        mouse-cursor: pointer;
+        clicked => { root.clicked(); }
+    }
+}
+
+component Tab inherits Rectangle {
+    in property <string> text;
+    in property <bool> selected;
+    callback clicked();
+    height: 28px;
+    width: label.preferred-width + 20px;
+    border-radius: 14px;
+    background: root.selected ? Theme.accent : (area.has-hover ? Theme.subtle-hover : transparent);
+    accessible-role: tab;
+    accessible-label: root.text;
+    accessible-item-selected: root.selected;
+    label := Text {
+        text: root.text;
+        font-family: Theme.font;
+        font-size: 12px;
+        font-weight: root.selected ? 600 : 400;
+        color: root.selected ? Theme.on-accent : Theme.text-secondary;
+        vertical-alignment: center;
+        horizontal-alignment: center;
+    }
+    area := TouchArea {
+        mouse-cursor: pointer;
+        clicked => { root.clicked(); }
+    }
+}
+
+component Row inherits Rectangle {
+    in property <ClipRow> item;
+    in property <bool> selected;
+    callback clicked();
+    callback pin();
+    callback remove();
+    callback keep();
+
+    property <bool> show-actions: area.has-hover || root.selected;
+
+    height: 60px;
+    border-radius: Theme.radius-card;
+    background: root.selected ? Theme.selected : (area.has-hover ? Theme.subtle-hover : transparent);
+    border-width: root.selected ? 1px : 0;
+    border-color: Theme.stroke;
+    accessible-role: list-item;
+    accessible-label: root.item.secret ? "Hidden password" : root.item.title;
+    accessible-description: root.item.meta;
+    accessible-item-selected: root.selected;
+
+    area := TouchArea {
+        mouse-cursor: pointer;
+        clicked => { root.clicked(); }
+    }
+
+    // Selection marker, as in Windows 11 lists.
+    if root.selected: Rectangle {
+        x: 0;
+        y: (parent.height - self.height) / 2;
+        width: 3px;
+        height: 18px;
+        border-radius: 1.5px;
+        background: Theme.accent;
+    }
+
+    HorizontalLayout {
+        padding-left: 12px;
+        padding-right: 6px;
+        spacing: 12px;
+
+        // Thumbnail or kind icon.
+        Rectangle {
+            width: root.item.has-thumb ? 56px : 20px;
+            if root.item.has-thumb: Rectangle {
+                border-radius: 4px;
+                clip: true;
+                border-width: 1px;
+                border-color: Theme.stroke;
+                width: min(56px, img.preferred-width);
+                height: min(44px, img.preferred-height);
+                img := Image {
+                    source: root.item.thumb;
+                    image-fit: contain;
+                    width: parent.width;
+                    height: parent.height;
+                }
+            }
+            if !root.item.has-thumb: Icon {
+                width: 20px;
+                height: 20px;
+                data: root.item.secret ? Icons.lock
+                    : root.item.kind == "image" ? Icons.image
+                    : root.item.kind == "files" ? Icons.file
+                    : root.item.kind == "rich" ? Icons.rich
+                    : Icons.text;
+            }
+        }
+
+        VerticalLayout {
+            alignment: center;
+            spacing: 3px;
+            Text {
+                text: root.item.secret ? "••••••••••••" : root.item.title;
+                font-family: Theme.font;
+                font-size: 13px;
+                color: Theme.text;
+                overflow: elide;
+                wrap: no-wrap;
+            }
+            HorizontalLayout {
+                spacing: 6px;
+                if root.item.pinned: Icon {
+                    data: Icons.pin;
+                    width: 12px;
+                    height: 12px;
+                    y: 1px;
+                    color: Theme.accent;
+                }
+                Text {
+                    text: root.item.meta;
+                    font-family: Theme.font;
+                    font-size: 11px;
+                    color: Theme.text-tertiary;
+                    overflow: elide;
+                }
+            }
+        }
+
+        HorizontalLayout {
+            alignment: end;
+            spacing: 2px;
+            width: root.item.secret ? 96px : 60px;
+            if root.show-actions && root.item.secret: Rectangle {
+                y: (parent.height - self.height) / 2;
+                width: 64px;
+                height: 26px;
+                border-radius: Theme.radius-control;
+                background: keep-area.has-hover ? Theme.control-hover : Theme.control;
+                border-width: 1px;
+                border-color: Theme.stroke-strong;
+                accessible-role: button;
+                accessible-label: "Keep this item";
+                Text {
+                    text: "Keep";
+                    font-family: Theme.font;
+                    font-size: 12px;
+                    color: Theme.text;
+                    horizontal-alignment: center;
+                    vertical-alignment: center;
+                }
+                keep-area := TouchArea {
+                    mouse-cursor: pointer;
+                    clicked => { root.keep(); }
+                }
+            }
+            if root.show-actions && !root.item.secret: IconButton {
+                y: (parent.height - self.height) / 2;
+                icon: Icons.pin;
+                active: root.item.pinned;
+                tooltip: root.item.pinned ? "Unpin" : "Pin";
+                clicked => { root.pin(); }
+            }
+            if root.show-actions: IconButton {
+                y: (parent.height - self.height) / 2;
+                icon: Icons.trash;
+                tooltip: "Delete";
+                clicked => { root.remove(); }
+            }
+        }
+    }
+}
+
+export component ClipboardPopup inherits Window {
+    title: "Deskmate clipboard";
+    no-frame: true;
+    always-on-top: true;
+    width: 400px;
+    height: 500px;
+    background: Theme.backdrop;
+    default-font-family: Theme.font;
+
+    // 0 follow Windows, 1 light, 2 dark (as in the settings window).
+    in property <int> appearance: 0;
+    changed appearance => { root.apply-appearance(); }
+    init => { root.apply-appearance(); }
+    function apply-appearance() {
+        Palette.color-scheme = root.appearance == 1 ? ColorScheme.light : (root.appearance == 2 ? ColorScheme.dark : ColorScheme.unknown);
+    }
+    in property <[ClipRow]> rows;
+    in-out property <int> selected: 0;
+    in-out property <string> query;
+    in-out property <int> tab: 0;
+    // Shown above the list, e.g. "Recording paused · 9 min left".
+    in property <string> notice;
+    in property <string> empty-title: "Nothing copied yet";
+    in property <string> empty-text: "Copy some text or a picture and it shows up here.";
+    in property <string> hotkey-hint: "Ctrl+Shift+V";
+
+    callback search(string);
+    callback tab-changed(int);
+    // Paste the item at `index`; `plain` drops formatting.
+    callback activate(int, bool);
+    callback toggle-pin(int);
+    callback remove(int);
+    callback keep(int);
+    callback dismiss();
+    callback resume();
+    callback open-settings();
+
+    property <length> row-height: 64px;
+
+    // Called by Rust each time the popup opens.
+    public function reset() {
+        search-input.text = "";
+        root.query = "";
+        search-input.focus();
+        list.content-y = 0;
+    }
+
+    function move(by: int) {
+        if (root.rows.length == 0) {
+            return;
+        }
+        root.selected = max(0, min(root.rows.length - 1, root.selected + by));
+        // Keep the selected row in view.
+        if (root.selected * row-height < -list.content-y) {
+            list.content-y = -root.selected * row-height;
+        } else if ((root.selected + 1) * row-height > -list.content-y + list.height) {
+            list.content-y = -((root.selected + 1) * row-height - list.height);
+        }
+    }
+
+    // Shadow-like outline (the window itself has no frame).
+    Rectangle {
+        border-width: 1px;
+        border-color: Theme.stroke-strong;
+        border-radius: 8px;
+    }
+
+    keys := FocusScope {
+        capture-key-pressed(event) => {
+            if (event.text == Key.DownArrow) {
+                root.move(1);
+                return accept;
+            }
+            if (event.text == Key.UpArrow) {
+                root.move(-1);
+                return accept;
+            }
+            if (event.text == Key.PageDown) {
+                root.move(6);
+                return accept;
+            }
+            if (event.text == Key.PageUp) {
+                root.move(-6);
+                return accept;
+            }
+            if (event.text == Key.Return) {
+                if (root.rows.length > 0) {
+                    root.activate(root.selected, event.modifiers.shift);
+                }
+                return accept;
+            }
+            if (event.text == Key.Escape) {
+                root.dismiss();
+                return accept;
+            }
+            if (event.text == Key.Tab || event.text == Key.Backtab) {
+                root.tab = root.tab == 0 ? 1 : 0;
+                root.tab-changed(root.tab);
+                return accept;
+            }
+            if (event.modifiers.control && (event.text == "p" || event.text == "P")) {
+                if (root.rows.length > 0) {
+                    root.toggle-pin(root.selected);
+                }
+                return accept;
+            }
+            // Delete removes the item when there's no search text to edit.
+            if (event.text == Key.Delete && (root.query == "" || event.modifiers.control)) {
+                if (root.rows.length > 0) {
+                    root.remove(root.selected);
+                }
+                return accept;
+            }
+            reject
+        }
+
+        VerticalLayout {
+            padding: 10px;
+            spacing: 8px;
+
+            // Search box.
+            Rectangle {
+                height: 36px;
+                border-radius: Theme.radius-control;
+                background: Theme.card;
+                border-width: 1px;
+                border-color: search-input.has-focus ? Theme.accent : Theme.stroke-strong;
+                HorizontalLayout {
+                    padding-left: 10px;
+                    padding-right: 10px;
+                    spacing: 8px;
+                    Icon {
+                        data: Icons.search;
+                        width: 16px;
+                        height: 16px;
+                        y: (parent.height - self.height) / 2;
+                    }
+                    Rectangle {
+                        search-input := TextInput {
+                            width: 100%;
+                            height: 100%;
+                            vertical-alignment: center;
+                            font-family: Theme.font;
+                            font-size: 13px;
+                            color: Theme.text;
+                            selection-background-color: Theme.accent;
+                            selection-foreground-color: Theme.on-accent;
+                            single-line: true;
+                            accessible-label: "Search clipboard history";
+                            edited => {
+                                root.query = self.text;
+                                root.selected = 0;
+                                list.content-y = 0;
+                                root.search(self.text);
+                            }
+                        }
+                        if search-input.text == "": Text {
+                            text: "Search clipboard history";
+                            font-family: Theme.font;
+                            font-size: 13px;
+                            color: Theme.text-tertiary;
+                            vertical-alignment: center;
+                            width: 100%;
+                            height: 100%;
+                        }
+                    }
+                }
+            }
+
+            HorizontalLayout {
+                spacing: 4px;
+                Tab {
+                    text: "All";
+                    selected: root.tab == 0;
+                    clicked => {
+                        root.tab = 0;
+                        root.tab-changed(0);
+                    }
+                }
+                Tab {
+                    text: "Pinned";
+                    selected: root.tab == 1;
+                    clicked => {
+                        root.tab = 1;
+                        root.tab-changed(1);
+                    }
+                }
+                Rectangle { }
+                IconButton {
+                    icon: Icons.general;
+                    tooltip: "Clipboard settings";
+                    clicked => { root.open-settings(); }
+                }
+            }
+
+            if root.notice != "": Rectangle {
+                height: 34px;
+                border-radius: Theme.radius-control;
+                background: Theme.card;
+                border-width: 1px;
+                border-color: Theme.stroke;
+                HorizontalLayout {
+                    padding-left: 10px;
+                    padding-right: 4px;
+                    spacing: 8px;
+                    Icon {
+                        data: Icons.pause;
+                        width: 14px;
+                        height: 14px;
+                        y: (parent.height - self.height) / 2;
+                    }
+                    Text {
+                        text: root.notice;
+                        font-size: 12px;
+                        color: Theme.text-secondary;
+                        vertical-alignment: center;
+                        overflow: elide;
+                    }
+                    Rectangle {
+                        width: 70px;
+                        resume-area := TouchArea {
+                            mouse-cursor: pointer;
+                            clicked => { root.resume(); }
+                        }
+                        Text {
+                            text: "Resume";
+                            font-size: 12px;
+                            font-weight: 600;
+                            color: Theme.accent;
+                            vertical-alignment: center;
+                            horizontal-alignment: center;
+                        }
+                    }
+                }
+            }
+
+            Rectangle {
+                vertical-stretch: 1;
+                list := Flickable {
+                    content-height: root.rows.length * row-height;
+                    for row[i] in root.rows: Row {
+                        x: 0;
+                        y: i * row-height;
+                        width: list.width - 6px;
+                        height: row-height - 4px;
+                        item: row;
+                        selected: i == root.selected;
+                        clicked => {
+                            root.selected = i;
+                            root.activate(i, false);
+                        }
+                        pin => { root.toggle-pin(i); }
+                        remove => { root.remove(i); }
+                        keep => { root.keep(i); }
+                    }
+                }
+                // A slim scroll indicator.
+                if list.content-height > list.height: Rectangle {
+                    x: parent.width - 3px;
+                    width: 3px;
+                    y: -list.content-y / list.content-height * list.height;
+                    height: max(24px, list.height * list.height / list.content-height);
+                    border-radius: 1.5px;
+                    background: Theme.stroke-strong;
+                }
+                if root.rows.length == 0: VerticalLayout {
+                    alignment: center;
+                    spacing: 6px;
+                    Text {
+                        text: root.empty-title;
+                        font-size: 14px;
+                        font-weight: 600;
+                        color: Theme.text;
+                        horizontal-alignment: center;
+                    }
+                    Text {
+                        text: root.empty-text;
+                        font-size: 12px;
+                        color: Theme.text-secondary;
+                        horizontal-alignment: center;
+                        wrap: word-wrap;
+                    }
+                }
+            }
+
+            Text {
+                text: "Enter paste · Shift+Enter plain text · Ctrl+P pin · Del delete · Esc close";
+                font-size: 11px;
+                color: Theme.text-tertiary;
+                horizontal-alignment: center;
+                overflow: elide;
+            }
+        }
+    }
+}
+
+// A short message near where the popup was, e.g. when Windows won't let
+// Deskmate paste into an administrator window.
+export component Toast inherits Window {
+    title: "Deskmate";
+    no-frame: true;
+    always-on-top: true;
+    width: 360px;
+    height: 64px;
+    background: Theme.card;
+    default-font-family: Theme.font;
+    // 0 follow Windows, 1 light, 2 dark (as in the settings window).
+    in property <int> appearance: 0;
+    changed appearance => { root.apply-appearance(); }
+    init => { root.apply-appearance(); }
+    function apply-appearance() {
+        Palette.color-scheme = root.appearance == 1 ? ColorScheme.light : (root.appearance == 2 ? ColorScheme.dark : ColorScheme.unknown);
+    }
+    in property <string> message;
+    Rectangle {
+        border-width: 1px;
+        border-color: Theme.stroke-strong;
+        border-radius: 8px;
+    }
+    HorizontalLayout {
+        padding: 14px;
+        spacing: 12px;
+        Icon {
+            data: Icons.clipboard;
+            width: 20px;
+            height: 20px;
+            y: (parent.height - self.height) / 2;
+            color: Theme.accent;
+        }
+        Text {
+            text: root.message;
+            font-size: 13px;
+            color: Theme.text;
+            wrap: word-wrap;
+            vertical-alignment: center;
+        }
+    }
+}

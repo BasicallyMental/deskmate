@@ -1,8 +1,8 @@
 # Testing Deskmate on Windows
 
 Automated tests run in CI. This page covers the checks a person has to do on
-real Windows: measuring a build, trying the Win+V takeover, and setting up a
-Windows 10 virtual machine.
+real Windows: measuring a build, trying clipboard history in common apps, the
+Win+V takeover, and setting up a Windows 10 virtual machine.
 
 ## Get a build
 
@@ -34,11 +34,11 @@ issue or PR you're reporting on.
 
 ### Hotkey to window (target: under 100 ms)
 
-1. With Deskmate running and its window closed, press **Ctrl+Shift+V** in
-   another app. Do this five times, closing the window each time.
-2. Each press logs `clipboard hotkey latency shown_ms=… painted_ms=…`.
-   `painted_ms` is the number that counts. The first press creates the window,
-   so expect it to be the slowest.
+1. With Deskmate running, press **Ctrl+Shift+V** in another app. Do this five
+   times, pressing Esc each time to close the history.
+2. Each press logs `clipboard popup latency shown_ms=… painted_ms=…`.
+   `painted_ms` is the number that counts. The first press is usually the
+   slowest.
 
 ### 10,000-item list (target: under 50 ms per keystroke)
 
@@ -49,7 +49,59 @@ cargo run --release -p deskmate-app --example list_spike -- --auto
 This prints one line per query and then the worst time and memory use. Run it
 without `--auto` to type into the search box yourself and scroll the list.
 
-### Win+V takeover
+## Clipboard history (M1)
+
+Copy a few things first: some text, some formatted text from Word or a web
+page, a screenshot (Win+Shift+S) and a file in File Explorer.
+
+### In each app
+
+Try each row below. In every app: click into a text box, press
+**Ctrl+Shift+V**, check the history opens next to the text cursor, pick an
+item with the arrow keys and press **Enter**. It should paste into that app.
+Then repeat with **Shift+Enter**, which pastes without formatting.
+
+| App | What to check |
+|---|---|
+| Notepad | Text pastes. A formatted item pastes as plain text |
+| Word | Formatted items keep their formatting; Shift+Enter drops it. Pictures paste |
+| Chrome or Edge | Pastes into the address bar and into a page's text box |
+| VS Code | Pastes into the editor and the command palette |
+| Windows Terminal | Pastes at the prompt (Terminal may ask before a multi-line paste) |
+| PowerShell **as administrator** | Deskmate can't type into apps running as administrator, so it copies the item and shows "Copied. Press Ctrl+V to paste." Ctrl+V then pastes it |
+| A Store app (Sticky Notes, or Calculator for numbers) | Paste works; the history shows the app's name for items copied from it |
+| Remote Desktop window | Paste into the remote session works when the session has clipboard sharing on |
+| File Explorer | A copied file shows as a file item. Enter on it pastes the file into a folder |
+
+### Privacy
+
+1. **Password managers.** Copy a password from Bitwarden, KeePass or another
+   app in **Apps to ignore**. It must not appear in the history.
+2. **Passwords in a browser.** In Chrome or Edge, copy something that looks
+   like a password, such as `k8#Vq2!mZt`. It shows in the history with a lock
+   and disappears after 30 seconds. Choosing **Keep** on it saves it. After a
+   restart, only kept items remain.
+3. **Clearing.** Copy a password in a browser, then clear the clipboard (some
+   sites and password managers do this). The item leaves the history.
+4. **Windows' own history.** With the Win+V takeover on, items Deskmate
+   pastes aren't added to Windows' clipboard history or cloud clipboard.
+   Passwords from step 2 are never added, whether the takeover is on or off.
+5. **Pause.** Tray menu → **Pause clipboard for 10 minutes**. Copies made
+   while paused aren't recorded, and the history shows that it's paused.
+
+### History
+
+1. Copy the same text twice: it appears once, at the top.
+2. Pin an item (Ctrl+P) and check it stays in the **Pinned** tab after
+   **Clear history**, unless you choose to clear pinned items too.
+3. Restart the PC and check the history is still there.
+4. Copy a screenshot bigger than **Largest picture to keep**: it isn't
+   recorded.
+
+The history file is `%LOCALAPPDATA%\Deskmate\deskmate.db`. It's encrypted, so
+opening it in a SQLite tool should fail.
+
+## Win+V takeover
 
 This changes a Windows setting and restarts Explorer, so close any File
 Explorer windows first.
@@ -57,8 +109,8 @@ Explorer windows first.
 1. Open Deskmate → **Clipboard** → turn on **Replace Windows clipboard
    (Win+V)** → **Restart Explorer**.
 2. The taskbar disappears for a few seconds and comes back.
-3. Press **Win+V**. Deskmate should open (on the Clipboard page, until the
-   popup arrives in M1), and Windows' own clipboard panel should not appear.
+3. Press **Win+V**. Deskmate's clipboard history should open, and Windows' own
+   clipboard panel should not appear.
 4. The log has `Win+V takeover result registered=… explorer_restarted=…`.
 5. Turn the switch off again → **Restart Explorer**. Win+V should open
    Windows' clipboard panel again.
