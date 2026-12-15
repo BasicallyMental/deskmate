@@ -1,6 +1,6 @@
 [package]
 name = "deskmate-startup"
-description = "Startup & Background: startup-source scanners, enable/disable/delay and usage tracking"
+description = "Startup & Background: what starts with Windows, in plain English, with on/off/delay and undo"
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true
@@ -11,7 +11,14 @@ publish.workspace = true
 [dependencies]
 deskmate-core.workspace = true
 anyhow.workspace = true
+crossbeam-channel.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+thiserror.workspace = true
 tracing.workspace = true
+
+[dev-dependencies]
+tempfile.workspace = true
 
 [lints]
 workspace = true

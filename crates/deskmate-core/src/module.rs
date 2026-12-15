@@ -59,9 +59,9 @@ pub struct ModuleContext {
 
 /// A feature of Deskmate that can be switched on and off at runtime.
 ///
-/// `stop` must undo anything the module is still holding. For example, the
-/// Startup module re-enables items it was delaying, so switching it off can
-/// never leave the user's startup items disabled.
+/// `stop` must release anything the module is holding. It's also called when
+/// Deskmate quits, so it must not undo the user's choices: the app restores
+/// delayed startup items itself before switching the Startup module off.
 pub trait Module: Send {
     fn id(&self) -> ModuleId;
     fn start(&mut self, ctx: &ModuleContext) -> anyhow::Result<()>;

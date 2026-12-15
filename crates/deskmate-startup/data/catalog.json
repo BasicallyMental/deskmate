@@ -1,0 +1,1320 @@
+{
+  "version": 1,
+  "about": "Plain-English descriptions of common startup items. Contributions welcome: match on lower-case executable names (exe), package family-name prefixes (package), service names (service) or words in a scheduled task's path (task). category is app (something you open), background (meant to work unseen) or updater. protected items are never suggested for disabling.",
+  "entries": [
+    {
+      "name": "OneDrive",
+      "exe": [
+        "onedrive.exe"
+      ],
+      "package": [
+        "Microsoft.OneDriveSync"
+      ],
+      "category": "background",
+      "description": "Keeps your OneDrive files in sync. If it doesn't start, files stop syncing until you open OneDrive."
+    },
+    {
+      "name": "Microsoft Teams",
+      "exe": [
+        "ms-teams.exe",
+        "teams.exe"
+      ],
+      "package": [
+        "MSTeams",
+        "MicrosoftTeams"
+      ],
+      "category": "app",
+      "description": "Chat and meetings. Starting it at sign-in only saves a few seconds when you open it; you still get notifications once it's open."
+    },
+    {
+      "name": "Microsoft Edge",
+      "exe": [
+        "msedge.exe"
+      ],
+      "category": "app",
+      "description": "Edge's \"startup boost\" pre-loads the browser so it opens faster. Turning it off frees memory; Edge just opens a little slower."
+    },
+    {
+      "name": "Microsoft Edge Update",
+      "exe": [
+        "microsoftedgeupdate.exe"
+      ],
+      "task": [
+        "MicrosoftEdgeUpdate"
+      ],
+      "service": [
+        "edgeupdate",
+        "edgeupdatem"
+      ],
+      "category": "updater",
+      "description": "Keeps Microsoft Edge up to date. Edge also checks for updates while it runs."
+    },
+    {
+      "name": "Google Chrome",
+      "exe": [
+        "chrome.exe"
+      ],
+      "category": "app",
+      "description": "Lets Chrome apps and extensions run in the background. Off is fine for most people."
+    },
+    {
+      "name": "Google Update",
+      "exe": [
+        "googleupdate.exe"
+      ],
+      "task": [
+        "GoogleUpdate",
+        "GoogleUpdater"
+      ],
+      "service": [
+        "gupdate",
+        "gupdatem",
+        "GoogleUpdaterService",
+        "GoogleUpdaterInternalService"
+      ],
+      "category": "updater",
+      "description": "Keeps Chrome and other Google software up to date. Chrome also checks for updates while it runs."
+    },
+    {
+      "name": "Mozilla Firefox background updates",
+      "task": [
+        "Firefox Background Update",
+        "Firefox Default Browser Agent"
+      ],
+      "service": [
+        "MozillaMaintenance"
+      ],
+      "category": "updater",
+      "description": "Updates Firefox in the background. Firefox also updates itself when you open it."
+    },
+    {
+      "name": "Brave",
+      "exe": [
+        "brave.exe"
+      ],
+      "task": [
+        "BraveSoftwareUpdate"
+      ],
+      "service": [
+        "brave",
+        "bravem"
+      ],
+      "category": "updater",
+      "description": "Keeps the Brave browser up to date. Brave also checks while it runs."
+    },
+    {
+      "name": "Opera",
+      "exe": [
+        "opera_autoupdate.exe"
+      ],
+      "task": [
+        "Opera scheduled Autoupdate"
+      ],
+      "category": "updater",
+      "description": "Keeps Opera up to date. Opera also updates itself when you open it."
+    },
+    {
+      "name": "Spotify",
+      "exe": [
+        "spotify.exe"
+      ],
+      "package": [
+        "SpotifyAB.SpotifyMusic"
+      ],
+      "category": "app",
+      "description": "Opens Spotify when you sign in. Turning it off just means opening Spotify yourself."
+    },
+    {
+      "name": "Discord",
+      "exe": [
+        "discord.exe"
+      ],
+      "category": "app",
+      "description": "Opens Discord when you sign in. Off means you won't see messages until you open it."
+    },
+    {
+      "name": "Steam",
+      "exe": [
+        "steam.exe"
+      ],
+      "category": "app",
+      "description": "Opens Steam at sign-in so downloads and updates can run. Off is fine; games update when you open Steam."
+    },
+    {
+      "name": "Epic Games Launcher",
+      "exe": [
+        "epicgameslauncher.exe"
+      ],
+      "category": "app",
+      "description": "Opens the Epic Games Launcher at sign-in. Off is fine; games update when you open it."
+    },
+    {
+      "name": "EA app",
+      "exe": [
+        "eadesktop.exe",
+        "eabackgroundservice.exe",
+        "origin.exe"
+      ],
+      "category": "app",
+      "description": "Opens the EA app at sign-in. Off is fine; it starts when you launch an EA game."
+    },
+    {
+      "name": "Ubisoft Connect",
+      "exe": [
+        "upc.exe",
+        "ubisoftconnect.exe"
+      ],
+      "category": "app",
+      "description": "Opens Ubisoft Connect at sign-in. Off is fine; it starts when you launch a Ubisoft game."
+    },
+    {
+      "name": "Battle.net",
+      "exe": [
+        "battle.net.exe",
+        "battle.net launcher.exe"
+      ],
+      "category": "app",
+      "description": "Opens the Battle.net launcher at sign-in. Off is fine."
+    },
+    {
+      "name": "GOG Galaxy",
+      "exe": [
+        "galaxyclient.exe"
+      ],
+      "category": "app",
+      "description": "Opens GOG Galaxy at sign-in. Off is fine."
+    },
+    {
+      "name": "Xbox app",
+      "package": [
+        "Microsoft.GamingApp",
+        "Microsoft.XboxApp"
+      ],
+      "category": "app",
+      "description": "Opens the Xbox app at sign-in. Off is fine."
+    },
+    {
+      "name": "Zoom",
+      "exe": [
+        "zoom.exe"
+      ],
+      "category": "app",
+      "description": "Opens Zoom at sign-in. Off is fine; meeting links still open Zoom."
+    },
+    {
+      "name": "Slack",
+      "exe": [
+        "slack.exe"
+      ],
+      "package": [
+        "91750D7E.Slack"
+      ],
+      "category": "app",
+      "description": "Opens Slack at sign-in. Off means no messages until you open it."
+    },
+    {
+      "name": "Skype",
+      "exe": [
+        "skype.exe"
+      ],
+      "package": [
+        "Microsoft.SkypeApp"
+      ],
+      "category": "app",
+      "description": "Opens Skype at sign-in. Off is fine if you don't take calls on it."
+    },
+    {
+      "name": "WhatsApp",
+      "exe": [
+        "whatsapp.exe"
+      ],
+      "package": [
+        "5319275A.WhatsAppDesktop"
+      ],
+      "category": "app",
+      "description": "Opens WhatsApp at sign-in. Off means no messages until you open it."
+    },
+    {
+      "name": "Telegram",
+      "exe": [
+        "telegram.exe"
+      ],
+      "package": [
+        "TelegramMessengerLLP.TelegramDesktop"
+      ],
+      "category": "app",
+      "description": "Opens Telegram at sign-in. Off means no messages until you open it."
+    },
+    {
+      "name": "Signal",
+      "exe": [
+        "signal.exe"
+      ],
+      "category": "app",
+      "description": "Opens Signal at sign-in. Off means no messages until you open it."
+    },
+    {
+      "name": "Webex",
+      "exe": [
+        "ciscocollabhost.exe",
+        "webexmta.exe",
+        "webex.exe"
+      ],
+      "category": "app",
+      "description": "Opens Webex at sign-in. Off is fine; meeting links still open it."
+    },
+    {
+      "name": "Dropbox",
+      "exe": [
+        "dropbox.exe"
+      ],
+      "service": [
+        "DbxSvc",
+        "dbupdate",
+        "dbupdatem"
+      ],
+      "task": [
+        "DropboxUpdate"
+      ],
+      "category": "background",
+      "description": "Keeps your Dropbox files in sync. If it doesn't start, files stop syncing until you open Dropbox."
+    },
+    {
+      "name": "Google Drive",
+      "exe": [
+        "googledrivefs.exe"
+      ],
+      "category": "background",
+      "description": "Keeps your Google Drive files available and in sync."
+    },
+    {
+      "name": "iCloud",
+      "exe": [
+        "icloudservices.exe",
+        "icloudckks.exe",
+        "icloudhome.exe",
+        "icloudphotos.exe",
+        "icloud.exe"
+      ],
+      "package": [
+        "AppleInc.iCloud"
+      ],
+      "category": "background",
+      "description": "Keeps iCloud Drive, photos and passwords in sync."
+    },
+    {
+      "name": "Box Drive",
+      "exe": [
+        "box.exe"
+      ],
+      "category": "background",
+      "description": "Keeps your Box files in sync."
+    },
+    {
+      "name": "MEGAsync",
+      "exe": [
+        "megasync.exe"
+      ],
+      "category": "background",
+      "description": "Keeps your MEGA files in sync."
+    },
+    {
+      "name": "pCloud",
+      "exe": [
+        "pcloud.exe"
+      ],
+      "category": "background",
+      "description": "Keeps your pCloud drive available."
+    },
+    {
+      "name": "Nextcloud",
+      "exe": [
+        "nextcloud.exe"
+      ],
+      "category": "background",
+      "description": "Keeps your Nextcloud files in sync."
+    },
+    {
+      "name": "Adobe Creative Cloud",
+      "exe": [
+        "creative cloud.exe",
+        "adobe desktop service.exe",
+        "ccxprocess.exe",
+        "creative cloud ui helper.exe"
+      ],
+      "category": "app",
+      "description": "Creative Cloud's app manager and font sync. Off is fine unless you rely on synced Adobe Fonts; it starts when you open an Adobe app."
+    },
+    {
+      "name": "Adobe Acrobat updates",
+      "exe": [
+        "armsvc.exe",
+        "adobearm.exe",
+        "acrotray.exe"
+      ],
+      "service": [
+        "AdobeARMservice",
+        "AdobeUpdateService"
+      ],
+      "task": [
+        "Adobe Acrobat Update Task"
+      ],
+      "category": "updater",
+      "description": "Keeps Adobe Acrobat and Reader up to date. Acrobat also checks when you open it."
+    },
+    {
+      "name": "Adobe Genuine Software",
+      "service": [
+        "AGSService",
+        "AGMService"
+      ],
+      "task": [
+        "AdobeGCInvoker"
+      ],
+      "category": "updater",
+      "description": "Adobe's licence checker. Off is fine; Adobe apps check their licence when you open them."
+    },
+    {
+      "name": "Java Update",
+      "exe": [
+        "jusched.exe"
+      ],
+      "category": "updater",
+      "description": "Checks for Java updates. Off is fine; update Java from its control panel when needed."
+    },
+    {
+      "name": "iTunes Helper",
+      "exe": [
+        "ituneshelper.exe"
+      ],
+      "category": "app",
+      "description": "Opens iTunes when you plug in an iPhone. Off is fine if you don't sync with iTunes."
+    },
+    {
+      "name": "Apple Software Update",
+      "exe": [
+        "softwareupdate.exe"
+      ],
+      "task": [
+        "AppleSoftwareUpdate"
+      ],
+      "category": "updater",
+      "description": "Checks for updates to Apple software."
+    },
+    {
+      "name": "Bonjour",
+      "service": [
+        "Bonjour Service"
+      ],
+      "category": "background",
+      "description": "Finds printers and devices on your network for Apple software."
+    },
+    {
+      "name": "CCleaner",
+      "exe": [
+        "ccleaner.exe",
+        "ccleaner64.exe"
+      ],
+      "task": [
+        "CCleaner Update",
+        "CCleanerSkipUAC"
+      ],
+      "category": "app",
+      "description": "CCleaner's monitoring and update checks. Off is fine."
+    },
+    {
+      "name": "Logitech G HUB",
+      "exe": [
+        "lghub.exe",
+        "lghub_agent.exe",
+        "lghub_updater.exe"
+      ],
+      "service": [
+        "LGHUBUpdaterService"
+      ],
+      "category": "background",
+      "protected": true,
+      "description": "Applies your Logitech mouse, keyboard and headset settings. Without it, buttons and lighting go back to defaults."
+    },
+    {
+      "name": "Logitech Options",
+      "exe": [
+        "logioptionsplus_agent.exe",
+        "logioptionsplus.exe",
+        "logioptions.exe"
+      ],
+      "category": "background",
+      "protected": true,
+      "description": "Applies your Logitech mouse and keyboard settings."
+    },
+    {
+      "name": "Razer Synapse",
+      "exe": [
+        "razer synapse service.exe",
+        "razer synapse 3.exe",
+        "razercentral.exe",
+        "rzsynapse.exe"
+      ],
+      "service": [
+        "Razer Synapse Service",
+        "Razer Game Manager Service",
+        "RzActionSvc"
+      ],
+      "category": "background",
+      "protected": true,
+      "description": "Applies your Razer device settings and lighting."
+    },
+    {
+      "name": "Corsair iCUE",
+      "exe": [
+        "icue.exe",
+        "corsair.service.exe"
+      ],
+      "service": [
+        "CorsairService",
+        "CorsairLLAService"
+      ],
+      "category": "background",
+      "protected": true,
+      "description": "Applies your Corsair device settings, lighting and fan curves."
+    },
+    {
+      "name": "SteelSeries GG",
+      "exe": [
+        "steelseriesgg.exe",
+        "steelseriesengine.exe"
+      ],
+      "category": "background",
+      "protected": true,
+      "description": "Applies your SteelSeries device settings."
+    },
+    {
+      "name": "Elgato Stream Deck",
+      "exe": [
+        "streamdeck.exe"
+      ],
+      "category": "background",
+      "description": "Runs your Stream Deck. Without it, the buttons do nothing."
+    },
+    {
+      "name": "Realtek Audio",
+      "exe": [
+        "rtkngui64.exe",
+        "rtkaudioservice64.exe",
+        "ravbg64.exe",
+        "rthdvcpl.exe",
+        "rtkauduservice64.exe"
+      ],
+      "service": [
+        "RtkAudioUniversalService",
+        "RtkAudioService"
+      ],
+      "package": [
+        "RealtekSemiconductorCorp.RealtekAudioControl"
+      ],
+      "category": "background",
+      "protected": true,
+      "description": "Part of your sound driver: handles jack detection and audio effects. Keep it on."
+    },
+    {
+      "name": "Waves MaxxAudio",
+      "exe": [
+        "waves maxxaudio service application.exe",
+        "maxxaudiometro64.exe"
+      ],
+      "service": [
+        "WavesSysSvc"
+      ],
+      "category": "background",
+      "protected": true,
+      "description": "Part of your sound driver's audio effects. Keep it on."
+    },
+    {
+      "name": "Dolby",
+      "service": [
+        "DolbyDAXAPI"
+      ],
+      "package": [
+        "DolbyLaboratories"
+      ],
+      "category": "background",
+      "protected": true,
+      "description": "Dolby sound processing for your speakers. Keep it on."
+    },
+    {
+      "name": "NVIDIA",
+      "exe": [
+        "nvcplui.exe",
+        "nvbackend.exe",
+        "nvidia share.exe",
+        "nvidia web helper.exe",
+        "nvcontainer.exe",
+        "nvsphelper64.exe",
+        "nvidia app.exe"
+      ],
+      "service": [
+        "NVDisplay.ContainerLocalSystem",
+        "NvContainerLocalSystem"
+      ],
+      "task": [
+        "NvTmRep",
+        "NvDriverUpdateCheckDaily",
+        "NVIDIA GeForce Experience SelfUpdate"
+      ],
+      "category": "background",
+      "protected": true,
+      "description": "Part of your NVIDIA graphics driver and its app. Keep the driver parts on."
+    },
+    {
+      "name": "AMD Software",
+      "exe": [
+        "radeonsoftware.exe",
+        "amdrsserv.exe",
+        "cncmd.exe",
+        "amdrssrcext.exe"
+      ],
+      "service": [
+        "AMD External Events Utility",
+        "AMD Crash Defender Service"
+      ],
+      "task": [
+        "StartCN",
+        "StartDVR",
+        "AMDInstallLauncher",
+        "AMDLinkUpdate"
+      ],
+      "category": "background",
+      "protected": true,
+      "description": "Part of your AMD graphics driver and its settings app. Keep the driver parts on."
+    },
+    {
+      "name": "Intel Graphics",
+      "exe": [
+        "igfxtray.exe",
+        "igfxhk.exe",
+        "igfxpers.exe",
+        "igfxem.exe"
+      ],
+      "service": [
+        "igfxCUIService2.0.0.0",
+        "igccservice"
+      ],
+      "package": [
+        "AppUp.IntelGraphicsExperience",
+        "AppUp.IntelGraphicsControlPanel"
+      ],
+      "category": "background",
+      "protected": true,
+      "description": "Part of your Intel graphics driver (hotkeys, display settings). Keep it on."
+    },
+    {
+      "name": "Intel Driver & Support Assistant",
+      "exe": [
+        "dsatray.exe"
+      ],
+      "service": [
+        "DSAService",
+        "DSAUpdateService"
+      ],
+      "category": "updater",
+      "description": "Checks for Intel driver updates. Off is fine; Windows Update also delivers drivers."
+    },
+    {
+      "name": "Synaptics TouchPad",
+      "exe": [
+        "syntpenh.exe",
+        "syntpenhservice.exe"
+      ],
+      "service": [
+        "SynTPEnhService"
+      ],
+      "category": "background",
+      "protected": true,
+      "description": "Part of your touchpad driver: gestures and scrolling. Keep it on."
+    },
+    {
+      "name": "ELAN TouchPad",
+      "exe": [
+        "etdctrl.exe",
+        "etdservice.exe"
+      ],
+      "service": [
+        "ETDService"
+      ],
+      "category": "background",
+      "protected": true,
+      "description": "Part of your touchpad driver: gestures and scrolling. Keep it on."
+    },
+    {
+      "name": "Windows Security notification icon",
+      "exe": [
+        "securityhealthsystray.exe"
+      ],
+      "category": "background",
+      "protected": true,
+      "description": "Shows Windows Security's status in the tray and its alerts. Keep it on."
+    },
+    {
+      "name": "Windows Defender",
+      "service": [
+        "WinDefend",
+        "WdNisSvc",
+        "SecurityHealthService",
+        "Sense"
+      ],
+      "category": "background",
+      "protected": true,
+      "description": "Windows' built-in antivirus. Keep it on."
+    },
+    {
+      "name": "Norton",
+      "exe": [
+        "norton.exe",
+        "nortonsecurity.exe",
+        "ns.exe"
+      ],
+      "service": [
+        "NortonSecurity",
+        "nsWscSvc"
+      ],
+      "category": "background",
+      "protected": true,
+      "description": "Your antivirus. Keep it on."
+    },
+    {
+      "name": "McAfee",
+      "exe": [
+        "mcuicnt.exe",
+        "mcshield.exe",
+        "mfemms.exe",
+        "mcafee.exe"
+      ],
+      "service": [
+        "mfemms",
+        "McAfee WebAdvisor",
+        "mfevtp"
+      ],
+      "category": "background",
+      "protected": true,
+      "description": "Your antivirus. Keep it on."
+    },
+    {
+      "name": "Avast",
+      "exe": [
+        "avastui.exe",
+        "avastsvc.exe"
+      ],
+      "service": [
+        "avast! Antivirus",
+        "AvastWscReporter"
+      ],
+      "category": "background",
+      "protected": true,
+      "description": "Your antivirus. Keep it on."
+    },
+    {
+      "name": "AVG",
+      "exe": [
+        "avgui.exe",
+        "avgsvc.exe"
+      ],
+      "service": [
+        "AVG Antivirus",
+        "AVGWscReporter"
+      ],
+      "category": "background",
+      "protected": true,
+      "description": "Your antivirus. Keep it on."
+    },
+    {
+      "name": "Bitdefender",
+      "exe": [
+        "bdagent.exe",
+        "seccenter.exe"
+      ],
+      "service": [
+        "VSSERV",
+        "bdredline"
+      ],
+      "category": "background",
+      "protected": true,
+      "description": "Your antivirus. Keep it on."
+    },
+    {
+      "name": "Kaspersky",
+      "exe": [
+        "avpui.exe",
+        "avp.exe"
+      ],
+      "service": [
+        "AVP"
+      ],
+      "category": "background",
+      "protected": true,
+      "description": "Your antivirus. Keep it on."
+    },
+    {
+      "name": "ESET",
+      "exe": [
+        "egui.exe",
+        "ekrn.exe"
+      ],
+      "service": [
+        "ekrn"
+      ],
+      "category": "background",
+      "protected": true,
+      "description": "Your antivirus. Keep it on."
+    },
+    {
+      "name": "Malwarebytes",
+      "exe": [
+        "mbamtray.exe",
+        "mbam.exe"
+      ],
+      "service": [
+        "MBAMService"
+      ],
+      "category": "background",
+      "protected": true,
+      "description": "Malwarebytes' real-time protection. Keep it on if you rely on it."
+    },
+    {
+      "name": "Sophos",
+      "exe": [
+        "sophos ui.exe"
+      ],
+      "service": [
+        "Sophos Endpoint Defense Service",
+        "SAVService"
+      ],
+      "category": "background",
+      "protected": true,
+      "description": "Your antivirus. Keep it on."
+    },
+    {
+      "name": "Trend Micro",
+      "exe": [
+        "uiseagnt.exe",
+        "coreserviceshell.exe"
+      ],
+      "service": [
+        "Amsp"
+      ],
+      "category": "background",
+      "protected": true,
+      "description": "Your antivirus. Keep it on."
+    },
+    {
+      "name": "1Password",
+      "exe": [
+        "1password.exe"
+      ],
+      "package": [
+        "Agilebits.1Password"
+      ],
+      "category": "background",
+      "description": "Lets your browser and apps fill passwords from 1Password."
+    },
+    {
+      "name": "Bitwarden",
+      "exe": [
+        "bitwarden.exe"
+      ],
+      "package": [
+        "8bitSolutionsLLC.bitwardendesktop"
+      ],
+      "category": "background",
+      "description": "Unlocks Bitwarden for browser and app filling."
+    },
+    {
+      "name": "KeePassXC",
+      "exe": [
+        "keepassxc.exe"
+      ],
+      "category": "background",
+      "description": "Lets your browser fill passwords from KeePassXC."
+    },
+    {
+      "name": "Dashlane",
+      "exe": [
+        "dashlane.exe"
+      ],
+      "category": "background",
+      "description": "Lets your browser fill passwords from Dashlane."
+    },
+    {
+      "name": "NordVPN",
+      "exe": [
+        "nordvpn.exe"
+      ],
+      "service": [
+        "nordvpn-service",
+        "NordUpdateService"
+      ],
+      "category": "background",
+      "description": "Your VPN. If it doesn't start, your connection isn't protected until you open it."
+    },
+    {
+      "name": "ExpressVPN",
+      "exe": [
+        "expressvpn.exe",
+        "expressvpnnotificationservice.exe"
+      ],
+      "service": [
+        "ExpressVpnService"
+      ],
+      "category": "background",
+      "description": "Your VPN. If it doesn't start, your connection isn't protected until you open it."
+    },
+    {
+      "name": "Surfshark",
+      "exe": [
+        "surfshark.exe"
+      ],
+      "service": [
+        "Surfshark Service"
+      ],
+      "category": "background",
+      "description": "Your VPN. If it doesn't start, your connection isn't protected until you open it."
+    },
+    {
+      "name": "Proton VPN",
+      "exe": [
+        "protonvpn.exe",
+        "protonvpn.client.exe"
+      ],
+      "service": [
+        "ProtonVPN Service"
+      ],
+      "category": "background",
+      "description": "Your VPN. If it doesn't start, your connection isn't protected until you open it."
+    },
+    {
+      "name": "Mullvad VPN",
+      "exe": [
+        "mullvad vpn.exe"
+      ],
+      "service": [
+        "MullvadVPN"
+      ],
+      "category": "background",
+      "description": "Your VPN. If it doesn't start, your connection isn't protected until you open it."
+    },
+    {
+      "name": "Tailscale",
+      "exe": [
+        "tailscale-ipn.exe"
+      ],
+      "service": [
+        "Tailscale"
+      ],
+      "category": "background",
+      "description": "Connects this PC to your Tailscale network."
+    },
+    {
+      "name": "Cisco Secure Client / AnyConnect",
+      "exe": [
+        "csc_ui.exe",
+        "vpnui.exe"
+      ],
+      "service": [
+        "csc_vpnagent",
+        "vpnagent"
+      ],
+      "category": "background",
+      "description": "Your work VPN. Check with your IT team before turning it off."
+    },
+    {
+      "name": "GlobalProtect",
+      "exe": [
+        "pangpa.exe"
+      ],
+      "service": [
+        "PanGPS"
+      ],
+      "category": "background",
+      "description": "Your work VPN. Check with your IT team before turning it off."
+    },
+    {
+      "name": "Microsoft Office",
+      "task": [
+        "Office Automatic Updates",
+        "Office ClickToRun Service Monitor",
+        "OfficeBackgroundTaskHandler",
+        "Office Feature Updates"
+      ],
+      "service": [
+        "ClickToRunSvc"
+      ],
+      "category": "updater",
+      "description": "Keeps Microsoft Office up to date and running smoothly. Keep the service on; Office needs it."
+    },
+    {
+      "name": "Microsoft Outlook (new)",
+      "package": [
+        "Microsoft.OutlookForWindows"
+      ],
+      "category": "app",
+      "description": "Opens Outlook at sign-in. Off is fine; you get mail once you open it."
+    },
+    {
+      "name": "Copilot",
+      "package": [
+        "Microsoft.Copilot"
+      ],
+      "category": "app",
+      "description": "Opens Copilot at sign-in. Off is fine."
+    },
+    {
+      "name": "Phone Link",
+      "package": [
+        "Microsoft.YourPhone"
+      ],
+      "category": "app",
+      "description": "Connects your phone for messages and notifications. Off means you won't see them until you open Phone Link."
+    },
+    {
+      "name": "Cortana",
+      "package": [
+        "Microsoft.549981C3F5F10"
+      ],
+      "category": "app",
+      "description": "Opens Cortana at sign-in. Off is fine."
+    },
+    {
+      "name": "Windows Terminal",
+      "package": [
+        "Microsoft.WindowsTerminal"
+      ],
+      "category": "app",
+      "description": "Opens Windows Terminal at sign-in. Off is fine."
+    },
+    {
+      "name": "PowerToys",
+      "exe": [
+        "powertoys.exe"
+      ],
+      "category": "background",
+      "description": "Runs PowerToys' utilities (FancyZones, PowerToys Run…). Without it, those shortcuts stop working."
+    },
+    {
+      "name": "Visual Studio Code",
+      "exe": [
+        "code.exe"
+      ],
+      "category": "app",
+      "description": "Opens Visual Studio Code at sign-in. Off is fine."
+    },
+    {
+      "name": "Docker Desktop",
+      "exe": [
+        "docker desktop.exe"
+      ],
+      "service": [
+        "com.docker.service"
+      ],
+      "category": "app",
+      "description": "Starts Docker at sign-in so containers are ready. Off is fine if you start Docker when you need it."
+    },
+    {
+      "name": "GitHub Desktop",
+      "exe": [
+        "githubdesktop.exe"
+      ],
+      "category": "app",
+      "description": "Opens GitHub Desktop at sign-in. Off is fine."
+    },
+    {
+      "name": "JetBrains Toolbox",
+      "exe": [
+        "jetbrains-toolbox.exe"
+      ],
+      "category": "app",
+      "description": "Keeps JetBrains IDEs up to date. Off is fine; open the Toolbox to update."
+    },
+    {
+      "name": "Notion",
+      "exe": [
+        "notion.exe"
+      ],
+      "category": "app",
+      "description": "Opens Notion at sign-in. Off is fine."
+    },
+    {
+      "name": "Evernote",
+      "exe": [
+        "evernote.exe"
+      ],
+      "category": "app",
+      "description": "Opens Evernote at sign-in. Off is fine."
+    },
+    {
+      "name": "Grammarly",
+      "exe": [
+        "grammarly.desktop.exe"
+      ],
+      "category": "background",
+      "description": "Checks your writing in other apps. Without it, suggestions only appear in Grammarly itself."
+    },
+    {
+      "name": "ShareX",
+      "exe": [
+        "sharex.exe"
+      ],
+      "category": "background",
+      "description": "Takes screenshots with its shortcuts. Without it, those shortcuts do nothing."
+    },
+    {
+      "name": "Greenshot",
+      "exe": [
+        "greenshot.exe"
+      ],
+      "category": "background",
+      "description": "Takes screenshots with the Print Screen key. Without it, Print Screen goes back to Windows' own tool."
+    },
+    {
+      "name": "Lightshot",
+      "exe": [
+        "lightshot.exe"
+      ],
+      "category": "background",
+      "description": "Takes screenshots with the Print Screen key."
+    },
+    {
+      "name": "f.lux",
+      "exe": [
+        "flux.exe"
+      ],
+      "category": "background",
+      "description": "Warms your screen's colours at night."
+    },
+    {
+      "name": "Everything",
+      "exe": [
+        "everything.exe"
+      ],
+      "service": [
+        "Everything"
+      ],
+      "category": "background",
+      "description": "Keeps its instant file-search index up to date."
+    },
+    {
+      "name": "AutoHotkey",
+      "exe": [
+        "autohotkey.exe",
+        "autohotkey64.exe",
+        "autohotkeyu64.exe"
+      ],
+      "category": "background",
+      "description": "Runs your AutoHotkey scripts. Without it, your custom shortcuts stop working."
+    },
+    {
+      "name": "Ditto",
+      "exe": [
+        "ditto.exe"
+      ],
+      "category": "background",
+      "description": "Clipboard manager. Without it, its clipboard history isn't recorded."
+    },
+    {
+      "name": "Rainmeter",
+      "exe": [
+        "rainmeter.exe"
+      ],
+      "category": "background",
+      "description": "Shows your desktop widgets."
+    },
+    {
+      "name": "Wallpaper Engine",
+      "exe": [
+        "wallpaper32.exe",
+        "wallpaper64.exe"
+      ],
+      "category": "background",
+      "description": "Runs your animated wallpaper."
+    },
+    {
+      "name": "MSI Afterburner",
+      "exe": [
+        "msiafterburner.exe"
+      ],
+      "category": "background",
+      "description": "Applies your graphics card's overclock and fan settings."
+    },
+    {
+      "name": "RivaTuner Statistics Server",
+      "exe": [
+        "rtss.exe"
+      ],
+      "category": "background",
+      "description": "Shows the in-game frame-rate overlay for MSI Afterburner."
+    },
+    {
+      "name": "Armoury Crate",
+      "exe": [
+        "armourycrate.usersessionhelper.exe",
+        "armourycrate.service.exe"
+      ],
+      "service": [
+        "ArmouryCrateService",
+        "AsusCertService",
+        "LightingService"
+      ],
+      "category": "background",
+      "protected": true,
+      "description": "ASUS's control centre for lighting, fans and performance modes."
+    },
+    {
+      "name": "Lenovo Vantage",
+      "package": [
+        "E046963F.LenovoCompanion",
+        "E046963F.LenovoSettingsforEnterprise"
+      ],
+      "service": [
+        "ImControllerService",
+        "LenovoVantageService"
+      ],
+      "category": "background",
+      "description": "Lenovo's settings for battery, keyboard and updates."
+    },
+    {
+      "name": "Dell SupportAssist",
+      "service": [
+        "SupportAssistAgent",
+        "DellClientManagementService",
+        "Dell SupportAssist Remediation"
+      ],
+      "category": "updater",
+      "description": "Checks your Dell for driver updates and problems."
+    },
+    {
+      "name": "HP Support Assistant",
+      "exe": [
+        "hpsa_service.exe"
+      ],
+      "service": [
+        "HPAppHelperCap",
+        "HPDiagsCap",
+        "HPNetworkCap",
+        "HPSysInfoCap",
+        "HpTouchpointAnalyticsService"
+      ],
+      "category": "updater",
+      "description": "Checks your HP for driver updates. HP's analytics services can be turned off safely."
+    },
+    {
+      "name": "Steam Client Service",
+      "service": [
+        "Steam Client Service"
+      ],
+      "category": "background",
+      "description": "Lets Steam install games without asking for administrator rights."
+    },
+    {
+      "name": "Epic Online Services",
+      "service": [
+        "EpicOnlineServices"
+      ],
+      "category": "background",
+      "description": "Used by some games for anti-cheat and online features."
+    },
+    {
+      "name": "VMware Workstation",
+      "exe": [
+        "vmware-tray.exe"
+      ],
+      "service": [
+        "VMAuthdService",
+        "VMnetDHCP",
+        "VMUSBArbService",
+        "VMware NAT Service"
+      ],
+      "category": "background",
+      "description": "Lets VMware virtual machines use the network and USB devices."
+    },
+    {
+      "name": "VirtualBox",
+      "service": [
+        "VBoxSDS"
+      ],
+      "category": "background",
+      "description": "Part of VirtualBox."
+    },
+    {
+      "name": "TeamViewer",
+      "exe": [
+        "teamviewer.exe"
+      ],
+      "service": [
+        "TeamViewer"
+      ],
+      "category": "background",
+      "description": "Lets others connect to this PC with TeamViewer. Turn it off if you only use TeamViewer to connect to other PCs."
+    },
+    {
+      "name": "AnyDesk",
+      "exe": [
+        "anydesk.exe"
+      ],
+      "service": [
+        "AnyDesk"
+      ],
+      "category": "background",
+      "description": "Lets others connect to this PC with AnyDesk. Turn it off if you only use it to connect to other PCs."
+    },
+    {
+      "name": "Parsec",
+      "exe": [
+        "parsecd.exe"
+      ],
+      "service": [
+        "Parsec"
+      ],
+      "category": "background",
+      "description": "Lets you connect to this PC remotely with Parsec."
+    },
+    {
+      "name": "OBS Studio",
+      "exe": [
+        "obs64.exe"
+      ],
+      "category": "app",
+      "description": "Opens OBS at sign-in. Off is fine."
+    },
+    {
+      "name": "VLC",
+      "exe": [
+        "vlc.exe"
+      ],
+      "category": "app",
+      "description": "Opens VLC at sign-in. Off is fine."
+    },
+    {
+      "name": "qBittorrent",
+      "exe": [
+        "qbittorrent.exe"
+      ],
+      "category": "app",
+      "description": "Opens qBittorrent at sign-in so downloads continue. Off is fine."
+    },
+    {
+      "name": "uTorrent",
+      "exe": [
+        "utorrent.exe"
+      ],
+      "category": "app",
+      "description": "Opens uTorrent at sign-in so downloads continue. Off is fine."
+    },
+    {
+      "name": "Deskmate",
+      "exe": [
+        "deskmate.exe"
+      ],
+      "category": "background",
+      "protected": true,
+      "description": "This app. It also starts any items you've delayed, so keep it on while you use delays."
+    }
+  ]
+}

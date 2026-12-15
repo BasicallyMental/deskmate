@@ -1,0 +1,354 @@
+// The Startup page: everything that starts with Windows, in plain English,
+// with On / Delayed / Off for each, recent changes with Undo, and "Restore all
+// delayed items".
+
+import { ComboBox, LineEdit } from "std-widgets.slint";
+import { Theme, Icons } from "theme.slint";
+import { Body, Card, Chip, DmButton, Icon, PageHeader, SectionTitle, Segmented, Toggle } from "widgets.slint";
+
+export struct StartupRow {
+    id: string,
+    name: string,
+    // "Spotify AB · App".
+    subtitle: string,
+    // What the state picker offers, and which is current.
+    choices: [string],
+    state-index: int,
+    can-change: bool,
+    // Shown instead of the picker when it can't be changed ("On", "Automatic").
+    state-text: string,
+    needs-admin: bool,
+    // The catalogue recommends keeping it on.
+    protected: bool,
+    // The program is missing or its signature is broken.
+    warning: string,
+    // Details.
+    description: string,
+    source: string,
+    entry: string,
+    command: string,
+    path: string,
+    publisher: string,
+    signature: string,
+    // Why it's read-only or can't be delayed.
+    note: string,
+    category-index: int,
+}
+
+export struct StartupChangeRow {
+    text: string,
+    when: string,
+}
+
+component Divider inherits Rectangle {
+    height: 1px;
+    background: Theme.stroke;
+}
+
+component Detail inherits HorizontalLayout {
+    in property <string> label;
+    in property <string> value;
+    spacing: 12px;
+    Text {
+        width: 90px;
+        text: root.label;
+        font-size: 12.5px;
+        color: Theme.text-tertiary;
+    }
+    Text {
+        horizontal-stretch: 1;
+        text: root.value;
+        font-size: 12.5px;
+        color: Theme.text-secondary;
+        wrap: word-wrap;
+    }
+}
+
+export component StartupPage inherits VerticalLayout {
+    in property <bool> enabled;
+    in property <[StartupRow]> rows;
+    in property <string> summary;
+    // Result of the last change, or "Working…".
+    in property <string> status;
+    in property <bool> status-error;
+    in property <bool> scanning;
+    in property <string> banner;
+    in property <int> delayed-count;
+    in property <[StartupChangeRow]> changes;
+    in-out property <int> group;
+    in-out property <string> search;
+    in-out property <bool> show-windows;
+
+    callback opened();
+    callback refresh();
+    callback filter-changed();
+    callback state-chosen(string, int);
+    callback category-chosen(string, int);
+    callback undo(int);
+    callback restore-all();
+    callback show-file(string);
+    callback search-web(string);
+
+    property <string> open-id;
+    property <bool> confirm-restore;
+
+    init => { root.opened(); }
+
+    spacing: 8px;
+
+    PageHeader {
+        crumb: "Startup";
+        title: "Startup & Background";
+    }
+
+    if !root.enabled: Card {
+        icon: Icons.startup;
+        title: "Startup & Background is switched off";
+        description: "Switch it on under General to see and change what starts with Windows.";
+        warning: true;
+    }
+
+    if root.banner != "": Card {
+        icon: Icons.shield;
+        title: "Delayed items won't start";
+        description: root.banner;
+        warning: true;
+    }
+
+    Card {
+        icon: Icons.startup;
+        title: root.scanning ? "Looking at what starts with Windows…" : root.summary;
+        description: root.status != "" ? root.status : "Delay an app to have Deskmate start it a little after you sign in, so your PC is ready sooner. Every change can be undone.";
+        warning: root.status-error;
+        DmButton {
+            text: root.scanning ? "Refreshing…" : "Refresh";
+            clicked => { root.refresh(); }
+        }
+    }
+
+    HorizontalLayout {
+        spacing: 12px;
+        padding-top: 8px;
+        Segmented {
+            label: "Show";
+            options: ["Apps", "Tasks", "Services", "Other"];
+            selected <=> root.group;
+            changed => { root.filter-changed(); }
+        }
+        Rectangle { horizontal-stretch: 1; }
+        Text {
+            text: "Windows' own items";
+            vertical-alignment: center;
+            font-size: 13px;
+            color: Theme.text-secondary;
+        }
+        Toggle {
+            y: (parent.height - self.height) / 2;
+            label: "Show Windows' own items";
+            checked <=> root.show-windows;
+            toggled => { root.filter-changed(); }
+        }
+    }
+    LineEdit {
+        placeholder-text: "Search by name, publisher or path";
+        text <=> root.search;
+        edited => { root.filter-changed(); }
+    }
+
+    if root.rows.length == 0 && !root.scanning: Body {
+        height: 40px;
+        vertical-alignment: center;
+        text: root.search != "" ? "Nothing matches." : (root.group == 0 ? "No startup apps found." : "Nothing here. Windows' own items are hidden unless you switch on \"Windows' own items\".");
+    }
+
+    for row in root.rows: Rectangle {
+        background: Theme.card;
+        border-radius: Theme.radius-card;
+        border-width: 1px;
+        border-color: root.open-id == row.id ? Theme.stroke-strong : Theme.stroke;
+
+        VerticalLayout {
+            padding-left: 18px;
+            padding-right: 18px;
+            padding-top: 10px;
+            padding-bottom: 10px;
+            spacing: 10px;
+
+            HorizontalLayout {
+                spacing: 12px;
+                VerticalLayout {
+                    alignment: center;
+                    spacing: 2px;
+                    horizontal-stretch: 1;
+                    HorizontalLayout {
+                        spacing: 6px;
+                        Text {
+                            text: row.name;
+                            font-size: 14px;
+                            color: Theme.text;
+                            overflow: elide;
+                        }
+                        if row.needs-admin: Icon {
+                            data: Icons.shield;
+                            width: 16px;
+                            height: 16px;
+                            y: (parent.height - self.height) / 2;
+                        }
+                    }
+                    Text {
+                        text: row.warning != "" ? row.warning : row.subtitle;
+                        font-size: 12.5px;
+                        color: row.warning != "" ? #e0702b : Theme.text-secondary;
+                        overflow: elide;
+                    }
+                }
+                if row.can-change: ComboBox {
+                    width: 150px;
+                    y: (parent.height - self.height) / 2;
+                    enabled: root.enabled;
+                    model: row.choices;
+                    current-index: row.state-index;
+                    selected => { root.state-chosen(row.id, self.current-index); }
+                }
+                if !row.can-change: Chip {
+                    y: (parent.height - self.height) / 2;
+                    text: row.state-text;
+                }
+                DmButton {
+                    y: (parent.height - self.height) / 2;
+                    text: root.open-id == row.id ? "Less" : "More";
+                    clicked => { root.open-id = root.open-id == row.id ? "" : row.id; }
+                }
+            }
+
+            if root.open-id == row.id: VerticalLayout {
+                spacing: 8px;
+                Divider { }
+                if row.description != "": Body {
+                    text: row.description;
+                }
+                if row.protected: Body {
+                    text: "Recommended to keep on.";
+                    color: #e0702b;
+                }
+                if row.note != "": Body {
+                    font-size: 12.5px;
+                    text: row.note;
+                }
+                Detail {
+                    label: "Publisher";
+                    value: row.publisher;
+                }
+                Detail {
+                    label: "Signature";
+                    value: row.signature;
+                }
+                Detail {
+                    label: "Where";
+                    value: row.source;
+                }
+                Detail {
+                    label: "Entry";
+                    value: row.entry;
+                }
+                if row.command != "": Detail {
+                    label: "Command";
+                    value: row.command;
+                }
+                HorizontalLayout {
+                    spacing: 8px;
+                    alignment: end;
+                    Text {
+                        text: "Category";
+                        vertical-alignment: center;
+                        font-size: 12.5px;
+                        color: Theme.text-tertiary;
+                    }
+                    ComboBox {
+                        width: 130px;
+                        model: ["App", "Background", "Updater"];
+                        current-index: row.category-index;
+                        selected => { root.category-chosen(row.id, self.current-index); }
+                    }
+                    if row.path != "": DmButton {
+                        text: "Open file location";
+                        clicked => { root.show-file(row.path); }
+                    }
+                    DmButton {
+                        text: "Search the web";
+                        clicked => { root.search-web(row.id); }
+                    }
+                }
+            }
+        }
+    }
+
+    SectionTitle {
+        text: "Recent changes";
+        height: 44px;
+        vertical-alignment: bottom;
+    }
+    if root.changes.length == 0: Body {
+        text: "Changes you make here are listed so you can undo them.";
+    }
+    for change[i] in root.changes: Rectangle {
+        background: Theme.card;
+        border-radius: Theme.radius-card;
+        border-width: 1px;
+        border-color: Theme.stroke;
+        HorizontalLayout {
+            padding-left: 18px;
+            padding-right: 12px;
+            padding-top: 8px;
+            padding-bottom: 8px;
+            spacing: 12px;
+            Text {
+                horizontal-stretch: 1;
+                text: change.text;
+                vertical-alignment: center;
+                font-size: 13px;
+                color: Theme.text;
+                overflow: elide;
+            }
+            Text {
+                text: change.when;
+                vertical-alignment: center;
+                font-size: 12.5px;
+                color: Theme.text-tertiary;
+            }
+            DmButton {
+                text: "Undo";
+                clicked => { root.undo(i); }
+            }
+        }
+    }
+
+    if root.delayed-count > 0: Card {
+        icon: Icons.clock;
+        title: root.confirm-restore ? "Switch every delayed item back on?" : "Restore all delayed items";
+        description: root.confirm-restore ? "Windows will start them at sign-in again, without a delay." : "Deskmate is delaying " + root.delayed-count + (root.delayed-count == 1 ? " item" : " items") + ". This hands " + (root.delayed-count == 1 ? "it" : "them") + " back to Windows.";
+        HorizontalLayout {
+            spacing: 8px;
+            if root.confirm-restore: DmButton {
+                text: "Cancel";
+                clicked => { root.confirm-restore = false; }
+            }
+            DmButton {
+                primary: root.confirm-restore;
+                text: root.confirm-restore ? "Restore all" : "Restore all…";
+                clicked => {
+                    if (root.confirm-restore) {
+                        root.restore-all();
+                    }
+                    root.confirm-restore = !root.confirm-restore;
+                }
+            }
+        }
+    }
+
+    Body {
+        text: "The shield marks items that need administrator rights to change; Windows will ask first. Services are shown for reference only.";
+        height: 48px;
+        vertical-alignment: center;
+    }
+}

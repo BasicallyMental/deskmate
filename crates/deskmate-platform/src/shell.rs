@@ -40,3 +40,23 @@ pub fn start_program(path: &str) -> anyhow::Result<()> {
     }
     Ok(())
 }
+
+/// Opens File Explorer with `path` selected.
+pub fn show_in_folder(path: &str) -> anyhow::Result<()> {
+    let args = HSTRING::from(format!("/select,\"{path}\""));
+    // SAFETY: as in `open`.
+    let result = unsafe {
+        ShellExecuteW(
+            None,
+            w!("open"),
+            w!("explorer.exe"),
+            &args,
+            PCWSTR::null(),
+            SW_SHOWNORMAL,
+        )
+    };
+    if result.0 as usize <= 32 {
+        anyhow::bail!("couldn't open the folder of {path}");
+    }
+    Ok(())
+}

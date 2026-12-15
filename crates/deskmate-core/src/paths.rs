@@ -65,6 +65,10 @@ impl AppPaths {
     pub fn layouts_dir(&self) -> PathBuf {
         self.root.join("layouts")
     }
+    /// The Startup feature's delayed list, undo history and categories.
+    pub fn startup_dir(&self) -> PathBuf {
+        self.root.join("startup")
+    }
     /// Encrypted image files for large clipboard images.
     pub fn images_dir(&self) -> PathBuf {
         self.root.join("images")
