@@ -467,6 +467,12 @@ pub fn paste_into(app: &mut App, target: Option<WindowRef>) {
 /// A short message near the mouse pointer for a few seconds. If `refocus` is
 /// given, that window gets the focus back afterwards (showing the message takes it).
 pub fn show_toast(app: &mut App, message: &str, refocus: Option<WindowRef>) {
+    show_notice(app, message, refocus, false);
+}
+
+/// A short notification near the mouse pointer. `layouts` picks the Layouts
+/// icon. `refocus` gets the keyboard focus back afterwards.
+pub fn show_notice(app: &mut App, message: &str, refocus: Option<WindowRef>, layouts: bool) {
     let toast = match app.toast.take() {
         Some(t) => t,
         None => match Toast::new() {
@@ -480,6 +486,7 @@ pub fn show_toast(app: &mut App, message: &str, refocus: Option<WindowRef>) {
     apply_theme(&toast.global::<crate::ui::Theme>());
     toast.set_appearance(app.settings.appearance.index());
     toast.set_message(message.into());
+    toast.set_layouts(layouts);
     let anchor = window::popup_anchor(None);
     let (work, scale) = window::monitor_at(anchor.left, anchor.top);
     let (x, y) = window::place(anchor, (360.0 * scale) as i32, (64.0 * scale) as i32, work);

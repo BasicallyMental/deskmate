@@ -22,6 +22,7 @@ use deskmate_core::module::{ModuleContext, ModuleHost, ModuleId};
 use deskmate_core::paths::AppPaths;
 use deskmate_core::settings::{Appearance, LoadOutcome, Settings};
 use deskmate_core::storage::{Database, DatabaseOpener, StorageError};
+use deskmate_layouts::{LayoutsHandle, LayoutsModule};
 use deskmate_platform::autostart::{self, AutostartState};
 use deskmate_platform::clipboard::RawClipboard;
 use deskmate_platform::dpapi::Dpapi;
@@ -32,6 +33,8 @@ use deskmate_platform::win_v;
 use deskmate_platform::{process, shell};
 use slint::{ComponentHandle, ModelRc, SharedString, VecModel};
 
+use crate::desktop::WinDesktop;
+use crate::layouts_ui::{self, LayoutsUi};
 use crate::popup::{self, PAUSE_FOR, Popup};
 use crate::ui::{SettingsWindow, Theme, Toast, Tray};
 
@@ -63,9 +66,11 @@ pub(crate) struct App {
     win_v_busy: bool,
     modules: ModuleHost,
     pub(crate) clipboard: ClipboardHandle,
+    pub(crate) layouts: LayoutsHandle,
+    pub(crate) layouts_ui: LayoutsUi,
     storage_info: String,
-    tray: Tray,
-    settings_window: Option<SettingsWindow>,
+    pub(crate) tray: Tray,
+    pub(crate) settings_window: Option<SettingsWindow>,
     pub(crate) popup: Option<Popup>,
     pub(crate) toast: Option<Toast>,
     pub(crate) toast_timer: slint::Timer,
@@ -146,12 +151,22 @@ fn try_run() -> anyhow::Result<()> {
         with_app(|app| popup::toggle(app, false, None));
     });
     tray.on_pause_clipboard(|| with_app(toggle_pause).unwrap_or(()));
+    tray.on_restore_layout(|name| {
+        with_app(|app| app.layouts.restore(&name));
+    });
     tray.on_quit(|| {
         tracing::info!("quit from the tray menu");
         let _ = slint::quit_event_loop();
     });
 
     let clipboard = ClipboardHandle::new(clipboard_config(&settings), on_history_changed);
+    let layouts = LayoutsHandle::new(
+        std::sync::Arc::new(WinDesktop),
+        settings.layouts.auto_restore,
+        |event| {
+            let _ = slint::invoke_from_event_loop(move || layouts_ui::on_event(event));
+        },
+    );
 
     // Clipboard changes go straight to the clipboard worker; everything else
     // to the UI thread.
@@ -179,7 +194,7 @@ fn try_run() -> anyhow::Result<()> {
         },
         vec![
             Box::new(ClipboardModule::new(clipboard.clone())),
-            Box::new(deskmate_layouts::LayoutsModule::new()),
+            Box::new(LayoutsModule::new(layouts.clone())),
             Box::new(deskmate_startup::StartupModule::new()),
         ],
     );
@@ -196,6 +211,8 @@ fn try_run() -> anyhow::Result<()> {
         win_v_busy: false,
         modules,
         clipboard,
+        layouts,
+        layouts_ui: LayoutsUi::default(),
         storage_info,
         tray,
         settings_window: None,
@@ -212,6 +229,8 @@ fn try_run() -> anyhow::Result<()> {
         let toggles = app.settings.modules.clone();
         app.modules.sync(|id| toggles.is_enabled(id));
         app.sync_clipboard();
+        layouts_ui::apply_hotkeys(app);
+        layouts_ui::refresh(app);
         // Created now (hidden) so the first hotkey press is quick.
         match popup::create() {
             Ok(p) => app.popup = Some(p),
@@ -334,7 +353,7 @@ impl App {
     }
 
     /// (Re)registers one hotkey, or just unregisters it when `hotkey` is `None`.
-    fn register(
+    pub(crate) fn register(
         &mut self,
         id: i32,
         action: HotkeyAction,
@@ -454,6 +473,7 @@ impl App {
         w.set_status_text(self.status_text().into());
         apply_theme(&w.global::<Theme>());
         self.refresh_clipboard_info();
+        layouts_ui::refresh(self);
     }
 
     /// One line for the window's status bar.
@@ -475,7 +495,7 @@ impl App {
         )
     }
 
-    fn save_settings(&self) {
+    pub(crate) fn save_settings(&self) {
         if let Err(e) = self.settings.save(&self.paths.settings_file()) {
             tracing::error!("couldn't save settings: {e}");
         }
@@ -575,6 +595,9 @@ fn create_settings_window() -> anyhow::Result<SettingsWindow> {
             if id == ModuleId::Clipboard {
                 app.sync_clipboard();
             }
+            if id == ModuleId::Layouts {
+                layouts_ui::apply_hotkeys(app);
+            }
             app.refresh_window();
         });
     });
@@ -671,6 +694,8 @@ fn create_settings_window() -> anyhow::Result<SettingsWindow> {
             }
         });
     });
+
+    layouts_ui::connect(&w);
 
     w.on_open_data_folder(|| {
         with_app(|app| open_or_log(&app.paths.root().display().to_string()));
@@ -785,8 +810,18 @@ fn on_platform_event(event: PlatformEvent) {
         } => {
             with_app(popup::paste_plain_text);
         }
-        PlatformEvent::Hotkey { id, .. } => tracing::warn!(id, "unknown hotkey id"),
-        PlatformEvent::DisplayChanged => tracing::info!("display configuration changed"),
+        PlatformEvent::Hotkey { id, .. } => {
+            if !with_app(|app| layouts_ui::hotkey_pressed(app, id)).unwrap_or(false) {
+                tracing::warn!(id, "unknown hotkey id");
+            }
+        }
+        PlatformEvent::DisplayChanged => {
+            tracing::info!("display configuration changed");
+            with_app(|app| {
+                app.layouts.display_changed();
+                layouts_ui::refresh(app);
+            });
+        }
         PlatformEvent::SecondInstance => open_settings(None),
         PlatformEvent::ThemeChanged => {
             with_app(|app| {
@@ -807,6 +842,7 @@ fn on_app_event(event: AppEvent) {
             with_app(|app| {
                 let _ = app.modules.set_enabled(module, false);
                 app.sync_clipboard();
+                layouts_ui::apply_hotkeys(app);
                 app.refresh_window();
             });
         }

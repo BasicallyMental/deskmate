@@ -5,8 +5,9 @@ import { AboutSlint, LineEdit, Palette, ScrollView } from "std-widgets.slint";
 import { Theme, Icons } from "theme.slint";
 import { Body, Card, Chip, DmButton, HotkeyField, Icon, NavItem, PageHeader, SectionTitle, Segmented, Toggle } from "widgets.slint";
 import { ClipboardPopup, ClipRow, Toast } from "popup.slint";
+import { LayoutsPage, LayoutRow, LayoutWindowRow } from "layouts.slint";
 
-export { Theme, ClipboardPopup, ClipRow, Toast }
+export { Theme, ClipboardPopup, ClipRow, Toast, LayoutRow, LayoutWindowRow }
 
 // ---------------------------------------------------------------- tray icon
 
@@ -23,6 +24,8 @@ export component Tray inherits SystemTrayIcon {
     in property <bool> paused;
     callback open-clipboard();
     callback pause-clipboard();
+    in property <[string]> layout-names;
+    callback restore-layout(string);
 
     Menu {
         MenuItem {
@@ -34,6 +37,14 @@ export component Tray inherits SystemTrayIcon {
             title: root.paused ? "Resume clipboard recording" : "Pause clipboard for 10 minutes";
             enabled: root.clipboard-on;
             activated => { root.pause-clipboard(); }
+        }
+        Menu {
+            title: "Restore layout";
+            enabled: root.layout-names.length > 0;
+            for name in root.layout-names: MenuItem {
+                title: name;
+                activated => { root.restore-layout(name); }
+            }
         }
         MenuSeparator {}
         MenuItem {
@@ -112,6 +123,16 @@ export component SettingsWindow inherits Window {
     property <bool> clear-pending;
     property <bool> clear-pinned;
 
+    // Layouts
+    in property <[LayoutRow]> layouts;
+    in-out property <string> new-layout-name;
+    in property <string> layout-status;
+    in property <bool> layout-status-error;
+    in property <string> last-restore;
+    in-out property <bool> auto-restore;
+    in property <string> auto-restore-note;
+    in property <string> monitors-text;
+
     // About
     in property <string> version;
     in property <string> data-folder;
@@ -139,6 +160,15 @@ export component SettingsWindow inherits Window {
     callback pause-clicked();
     callback add-excluded(string);
     callback remove-excluded(int);
+    callback save-layout(string);
+    callback restore-layout(string);
+    callback delete-layout(string);
+    callback rename-layout(string, string);
+    callback layout-hotkey-recorded(string, string);
+    callback layout-launch-changed(string, bool);
+    callback layout-match-changed(string, int, string);
+    callback layout-remove-window(string, int);
+    callback auto-restore-changed(bool);
     callback open-data-folder();
     callback open-logs();
     callback open-repository();
@@ -597,20 +627,25 @@ export component SettingsWindow inherits Window {
                         }
 
                         // ------------------------------ Layouts
-                        if root.page == 2: ComingSoonPage {
-                            title: "Layouts";
-                            milestone: "M2";
-                            summary: "Save how your windows are arranged and put everything back with one hotkey, or automatically when you dock your laptop.";
-                            Card {
-                                icon: Icons.layouts;
-                                title: "Named layouts";
-                                description: "\"Coding\", \"Calls\"… each with its own hotkey.";
-                            }
-                            Card {
-                                icon: Icons.monitor;
-                                title: "Restore when monitors come back";
-                                description: "Fixes windows piling onto one screen after undocking.";
-                            }
+                        if root.page == 2: LayoutsPage {
+                            enabled: root.layouts-enabled;
+                            layouts: root.layouts;
+                            new-name <=> root.new-layout-name;
+                            status: root.layout-status;
+                            status-error: root.layout-status-error;
+                            last-restore: root.last-restore;
+                            auto-restore <=> root.auto-restore;
+                            auto-note: root.auto-restore-note;
+                            monitors-text: root.monitors-text;
+                            save(n) => { root.save-layout(n); }
+                            restore(n) => { root.restore-layout(n); }
+                            delete(n) => { root.delete-layout(n); }
+                            rename(old, new) => { root.rename-layout(old, new); }
+                            hotkey-recorded(n, k) => { root.layout-hotkey-recorded(n, k); }
+                            launch-changed(n, on) => { root.layout-launch-changed(n, on); }
+                            match-changed(n, i, t) => { root.layout-match-changed(n, i, t); }
+                            remove-window(n, i) => { root.layout-remove-window(n, i); }
+                            auto-restore-changed(on) => { root.auto-restore-changed(on); }
                         }
 
                         // ------------------------------ Startup

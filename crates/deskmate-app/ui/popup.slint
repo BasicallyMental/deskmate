@@ -526,6 +526,8 @@ export component Toast inherits Window {
         Palette.color-scheme = root.appearance == 1 ? ColorScheme.light : (root.appearance == 2 ? ColorScheme.dark : ColorScheme.unknown);
     }
     in property <string> message;
+    // Show the Layouts icon instead of the clipboard one.
+    in property <bool> layouts;
     Rectangle {
         border-width: 1px;
         border-color: Theme.stroke-strong;
@@ -535,7 +537,7 @@ export component Toast inherits Window {
         padding: 14px;
         spacing: 12px;
         Icon {
-            data: Icons.clipboard;
+            data: root.layouts ? Icons.layouts : Icons.clipboard;
             width: 20px;
             height: 20px;
             y: (parent.height - self.height) / 2;

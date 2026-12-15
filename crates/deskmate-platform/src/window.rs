@@ -180,6 +180,17 @@ pub struct ScreenRect {
     pub bottom: i32,
 }
 
+impl ScreenRect {
+    pub fn offset(self, dx: i32, dy: i32) -> Self {
+        Self {
+            left: self.left + dx,
+            top: self.top + dy,
+            right: self.right + dx,
+            bottom: self.bottom + dy,
+        }
+    }
+}
+
 impl From<RECT> for ScreenRect {
     fn from(r: RECT) -> Self {
         Self {

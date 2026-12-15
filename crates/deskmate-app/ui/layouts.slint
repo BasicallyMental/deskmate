@@ -1,0 +1,306 @@
+// The Layouts page: save the current window layout, restore saved ones, edit
+// how their windows are matched, and the monitor-change setting.
+
+import { LineEdit } from "std-widgets.slint";
+import { Theme, Icons } from "theme.slint";
+import { Body, Card, DmButton, HotkeyField, Icon, PageHeader, SectionTitle, Toggle } from "widgets.slint";
+
+export struct LayoutWindowRow {
+    app: string,
+    // "DELL U2720Q · 1280 × 720" or "… · maximised".
+    place: string,
+    title: string,
+    // The "Title contains" rule as typed ("" = any title, "/…/" = regex).
+    rule: string,
+}
+
+export struct LayoutRow {
+    name: string,
+    summary: string,
+    hotkey: string,
+    // Shown instead of the summary when the hotkey couldn't be registered.
+    hotkey-problem: string,
+    launch-missing: bool,
+    windows: [LayoutWindowRow],
+}
+
+component Divider inherits Rectangle {
+    height: 1px;
+    background: Theme.stroke;
+}
+
+export component LayoutsPage inherits VerticalLayout {
+    in property <bool> enabled;
+    in property <[LayoutRow]> layouts;
+    in-out property <string> new-name;
+    // Result of the last save, rename, etc.
+    in property <string> status;
+    in property <bool> status-error;
+    in property <string> last-restore;
+    in-out property <bool> auto-restore;
+    in property <string> auto-note;
+    in property <string> monitors-text;
+
+    callback save(string);
+    callback restore(string);
+    callback delete(string);
+    callback rename(string, string);
+    callback hotkey-recorded(string, string);
+    callback launch-changed(string, bool);
+    callback match-changed(string, int, string);
+    callback remove-window(string, int);
+    callback auto-restore-changed(bool);
+
+    // Which layout's editor is open, and which one is asking to be deleted.
+    property <int> open: -1;
+    property <int> confirm-delete: -1;
+
+    spacing: 8px;
+
+    PageHeader {
+        crumb: "Layouts";
+        title: "Layouts";
+    }
+
+    if !root.enabled: Card {
+        icon: Icons.layouts;
+        title: "Layouts is switched off";
+        description: "Switch it on under General to save layouts and put windows back when monitors change.";
+        warning: true;
+    }
+
+    Card {
+        icon: Icons.layouts;
+        title: "Save the current layout";
+        description: root.status != "" ? root.status : "Remembers which windows are open, which monitor each is on, and its size and position.";
+        warning: root.status-error;
+        HorizontalLayout {
+            spacing: 8px;
+            alignment: end;
+            name := LineEdit {
+                width: 190px;
+                enabled: root.enabled;
+                placeholder-text: "Name, e.g. Coding";
+                text <=> root.new-name;
+                accepted(t) => { root.save(t); }
+            }
+            DmButton {
+                primary: true;
+                text: "Save";
+                clicked => { root.save(name.text); }
+            }
+        }
+    }
+
+    SectionTitle {
+        text: "Saved layouts";
+        height: 44px;
+        vertical-alignment: bottom;
+    }
+    if root.last-restore != "": Body {
+        text: root.last-restore;
+    }
+    if root.layouts.length == 0: Body {
+        text: "No layouts yet. Arrange your windows, type a name above and choose Save. You can then give the layout a shortcut.";
+    }
+
+    for layout[i] in root.layouts: Rectangle {
+        background: Theme.card;
+        border-radius: Theme.radius-card;
+        border-width: 1px;
+        border-color: root.open == i ? Theme.stroke-strong : Theme.stroke;
+
+        VerticalLayout {
+            padding-left: 18px;
+            padding-right: 18px;
+            padding-top: 12px;
+            padding-bottom: 12px;
+            spacing: 10px;
+
+            HorizontalLayout {
+                spacing: 12px;
+                Icon {
+                    data: Icons.layouts;
+                    y: (parent.height - self.height) / 2;
+                    color: Theme.text;
+                }
+                VerticalLayout {
+                    alignment: center;
+                    spacing: 2px;
+                    horizontal-stretch: 1;
+                    Text {
+                        text: layout.name;
+                        font-size: 14px;
+                        color: Theme.text;
+                        overflow: elide;
+                    }
+                    Text {
+                        text: layout.hotkey-problem != "" ? layout.hotkey-problem : layout.summary;
+                        font-size: 12.5px;
+                        color: layout.hotkey-problem != "" ? #e0702b : Theme.text-secondary;
+                        wrap: word-wrap;
+                    }
+                }
+                HotkeyField {
+                    width: 150px;
+                    y: (parent.height - self.height) / 2;
+                    label: "Shortcut for " + layout.name;
+                    hotkey: layout.hotkey;
+                    ok: layout.hotkey-problem == "";
+                    allow-clear: true;
+                    recorded(k) => { root.hotkey-recorded(layout.name, k); }
+                }
+                DmButton {
+                    y: (parent.height - self.height) / 2;
+                    primary: true;
+                    text: "Restore";
+                    clicked => { root.restore(layout.name); }
+                }
+                DmButton {
+                    y: (parent.height - self.height) / 2;
+                    text: root.open == i ? "Done" : "Edit";
+                    clicked => {
+                        root.open = root.open == i ? -1 : i;
+                        root.confirm-delete = -1;
+                    }
+                }
+            }
+
+            if root.open == i: VerticalLayout {
+                spacing: 10px;
+                Divider { }
+                HorizontalLayout {
+                    spacing: 8px;
+                    rename := LineEdit {
+                        horizontal-stretch: 1;
+                        text: layout.name;
+                        accepted(t) => { root.rename(layout.name, t); }
+                    }
+                    DmButton {
+                        text: "Rename";
+                        clicked => { root.rename(layout.name, rename.text); }
+                    }
+                    DmButton {
+                        text: "Update from open windows";
+                        clicked => { root.save(layout.name); }
+                    }
+                    DmButton {
+                        text: "Delete";
+                        clicked => { root.confirm-delete = i; }
+                    }
+                }
+                if root.confirm-delete == i: HorizontalLayout {
+                    spacing: 8px;
+                    Body {
+                        text: "Delete \"" + layout.name + "\"? Its shortcut stops working.";
+                        vertical-alignment: center;
+                        horizontal-stretch: 1;
+                    }
+                    DmButton {
+                        text: "Cancel";
+                        clicked => { root.confirm-delete = -1; }
+                    }
+                    DmButton {
+                        primary: true;
+                        text: "Delete";
+                        clicked => {
+                            root.confirm-delete = -1;
+                            root.open = -1;
+                            root.delete(layout.name);
+                        }
+                    }
+                }
+                HorizontalLayout {
+                    spacing: 12px;
+                    VerticalLayout {
+                        alignment: center;
+                        horizontal-stretch: 1;
+                        Text {
+                            text: "Open apps that aren't running";
+                            font-size: 13.5px;
+                            color: Theme.text;
+                        }
+                        Text {
+                            text: "When restoring, start any app in this layout that isn't open.";
+                            font-size: 12.5px;
+                            color: Theme.text-secondary;
+                            wrap: word-wrap;
+                        }
+                    }
+                    Toggle {
+                        y: (parent.height - self.height) / 2;
+                        label: "Open apps that aren't running";
+                        checked: layout.launch-missing;
+                        toggled(on) => { root.launch-changed(layout.name, on); }
+                    }
+                }
+                Divider { }
+                Body {
+                    font-size: 12.5px;
+                    text: "Windows are matched by app. If an app has several windows, type part of each one's title under \"Title contains\" (or a /regular expression/) so the right one goes to the right place.";
+                }
+                for w[j] in layout.windows: HorizontalLayout {
+                    spacing: 10px;
+                    VerticalLayout {
+                        alignment: center;
+                        horizontal-stretch: 1;
+                        Text {
+                            text: w.app + " · " + w.place;
+                            font-size: 13px;
+                            color: Theme.text;
+                            overflow: elide;
+                        }
+                        Text {
+                            text: w.title;
+                            font-size: 12px;
+                            color: Theme.text-tertiary;
+                            overflow: elide;
+                        }
+                    }
+                    rule-edit := LineEdit {
+                        width: 190px;
+                        placeholder-text: "Title contains (any)";
+                        text: w.rule;
+                        accepted(t) => { root.match-changed(layout.name, j, t); }
+                        changed has-focus => {
+                            if (!self.has-focus && self.text != w.rule) {
+                                root.match-changed(layout.name, j, self.text);
+                            }
+                        }
+                    }
+                    DmButton {
+                        y: (parent.height - self.height) / 2;
+                        text: "Remove";
+                        clicked => { root.remove-window(layout.name, j); }
+                    }
+                }
+            }
+        }
+    }
+
+    SectionTitle {
+        text: "When monitors change";
+        height: 44px;
+        vertical-alignment: bottom;
+    }
+    Card {
+        icon: Icons.monitor;
+        title: "Put windows back when monitors return";
+        description: "Deskmate remembers where windows were for each set of monitors and puts them back when that set is connected again, for example when you dock a laptop or a screen wakes up." + (root.auto-note != "" ? " " + root.auto-note : "");
+        Toggle {
+            label: "Put windows back when monitors return";
+            checked <=> root.auto-restore;
+            toggled(on) => { root.auto-restore-changed(on); }
+        }
+    }
+    Card {
+        icon: Icons.monitor;
+        title: "Connected now";
+        description: root.monitors-text;
+    }
+    Body {
+        text: "Windows running as administrator can't be moved by Deskmate and are left where they are.";
+        height: 40px;
+        vertical-alignment: center;
+    }
+}
